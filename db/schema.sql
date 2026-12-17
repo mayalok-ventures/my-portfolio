@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS vault_requests (
   status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'revoked')) DEFAULT 'pending',
   code_salt TEXT,
   code_hash TEXT,
+  custom_code_owner_copy TEXT,
   admin_note TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),

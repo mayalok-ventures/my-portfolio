@@ -558,17 +558,29 @@ export function bindUnfilteredVaultGate(
     }
     if (invalid) return;
 
-    const res = await vaultStore.submitRequest({
-      fullName,
-      mobile,
-      email,
-      profession,
-      company,
-      aadhaar,
-      accessReason,
-      consentVersion: LEGAL_CONSENT_VERSION,
-      consentAcceptedAt: consentSignedAt || new Date().toISOString(),
-    });
+    const submitBtn = root.querySelector<HTMLButtonElement>('#submitIdentityBtn');
+    const submitLbl = submitBtn?.querySelector('span');
+    const prevLbl = submitLbl?.textContent || 'Submit Identity for Manual Approval';
+    if (submitBtn) submitBtn.disabled = true;
+    if (submitLbl) submitLbl.textContent = 'Submitting...';
+
+    let res;
+    try {
+      res = await vaultStore.submitRequest({
+        fullName,
+        mobile,
+        email,
+        profession,
+        company,
+        aadhaar,
+        accessReason,
+        consentVersion: LEGAL_CONSENT_VERSION,
+        consentAcceptedAt: consentSignedAt || new Date().toISOString(),
+      });
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+      if (submitLbl) submitLbl.textContent = prevLbl;
+    }
 
     if (!res.ok || !res.data) {
       if (bannerErr) {
@@ -729,22 +741,33 @@ export function bindUnfilteredVaultGate(
     }
     if (invalid) return;
 
-    // If user is Direct Grant (consentAcceptedAt is null), require full Legal Consent execution first
-    const record = await vaultStore.getStatusByEmail(email);
-    if (record && record.status === 'approved' && !record.consentAcceptedAt) {
-      openModal(true);
-      return;
-    }
+    const unlockBtn = root.querySelector<HTMLButtonElement>('#unlockVaultBtn');
+    const unlockLbl = unlockBtn?.querySelector('span');
+    const prevUnlockLbl = unlockLbl?.textContent || 'Verify & Unlock Archive';
+    if (unlockBtn) unlockBtn.disabled = true;
+    if (unlockLbl) unlockLbl.textContent = 'Verifying...';
 
-    const res = await vaultStore.verifyUnlock(email, code, true, new Date().toISOString());
-    if (!res.ok || !res.data) {
-      if (unlockErrBanner) {
-        unlockErrBanner.textContent = res.error || 'Verification failed.';
-        unlockErrBanner.hidden = false;
+    try {
+      // If user is Direct Grant (consentAcceptedAt is null), require full Legal Consent execution first
+      const record = await vaultStore.getStatusByEmail(email);
+      if (record && record.status === 'approved' && !record.consentAcceptedAt) {
+        openModal(true);
+        return;
       }
-      return;
+
+      const res = await vaultStore.verifyUnlock(email, code, true, new Date().toISOString());
+      if (!res.ok || !res.data) {
+        if (unlockErrBanner) {
+          unlockErrBanner.textContent = res.error || 'Verification failed.';
+          unlockErrBanner.hidden = false;
+        }
+        return;
+      }
+      onUnlocked(res.data);
+    } finally {
+      if (unlockBtn) unlockBtn.disabled = false;
+      if (unlockLbl) unlockLbl.textContent = prevUnlockLbl;
     }
-    onUnlocked(res.data);
   });
 
   const onKey = (e: KeyboardEvent) => {

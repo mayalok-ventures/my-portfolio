@@ -8,6 +8,7 @@ const STORAGE_ADMIN_KEY = 'kps_vault_admin_v1';
 const STORAGE_LOCKOUT_KEY = 'kps_vault_lockout_v1';
 const SESSION_USER_KEY = 'kps_vault_session_v1';
 const SESSION_ADMIN_KEY = 'kps_vault_admin_auth_v1';
+const SESSION_ADMIN_TOKEN_KEY = 'kps_vault_admin_token_v1';
 
 const ADMIN_SALT = 'kps-vault-admin-v1::';
 // Salted SHA-256 digest of default owner admin credentials (never stored in plaintext)
@@ -80,10 +81,18 @@ export interface VaultActionResult<T = void> {
   error?: string;
   remainingAttempts?: number;
   lockoutSeconds?: number;
+  unauthorized?: boolean;
+}
+
+export interface VaultStorageModeInfo {
+  mode: 'localStorage' | 'cloudflare-d1' | 'd1-unbound';
+  label: string;
+  detail?: string;
 }
 
 export interface VaultRepository {
-  getStorageMode(): { mode: 'localStorage' | 'cloudflare-d1'; label: string };
+  initStorageMode(): Promise<VaultStorageModeInfo>;
+  getStorageMode(): VaultStorageModeInfo;
   listRequests(): Promise<VaultRequest[]>;
   getStatusByEmail(email: string): Promise<VaultRequest | null>;
   submitRequest(input: SubmitIdentityInput): Promise<VaultActionResult<VaultRequest>>;
@@ -314,12 +323,17 @@ export function setAdminAuthenticated(active: boolean): void {
     window.sessionStorage.setItem(SESSION_ADMIN_KEY, 'active');
   } else {
     window.sessionStorage.removeItem(SESSION_ADMIN_KEY);
+    window.sessionStorage.removeItem(SESSION_ADMIN_TOKEN_KEY);
   }
 }
 
 class LocalVaultRepository implements VaultRepository {
-  getStorageMode(): { mode: 'localStorage' | 'cloudflare-d1'; label: string } {
-    return { mode: 'localStorage', label: 'LOCAL STORAGE · D1-READY' };
+  async initStorageMode(): Promise<VaultStorageModeInfo> {
+    return this.getStorageMode();
+  }
+
+  getStorageMode(): VaultStorageModeInfo {
+    return { mode: 'localStorage', label: 'LOCAL STORAGE · DEV MODE' };
   }
 
   private readRequests(): VaultRequest[] {
@@ -779,30 +793,489 @@ class LocalVaultRepository implements VaultRepository {
   }
 }
 
-// Adapter ready for Cloudflare Pages Functions + D1 backend when VITE_VAULT_API_URL is configured
+// Live Cloudflare Pages Functions + D1 repository (auto-probes /api/vault/health with local-dev fallback on localhost)
 class CloudflareApiVaultRepository extends LocalVaultRepository {
   private readonly apiBase: string;
+  private modeInfo: VaultStorageModeInfo = {
+    mode: 'cloudflare-d1',
+    label: 'CLOUDFLARE D1 · CONNECTING',
+  };
+  private probedStable = false;
+  private probeInFlight: Promise<VaultStorageModeInfo> | null = null;
 
   constructor(apiBase: string) {
     super();
     this.apiBase = apiBase.replace(/\/+$/, '');
   }
 
-  override getStorageMode(): { mode: 'localStorage' | 'cloudflare-d1'; label: string } {
-    return { mode: 'cloudflare-d1', label: 'CLOUDFLARE D1 · API ACTIVE' };
+  private getAdminToken(): string {
+    try {
+      return window.sessionStorage.getItem(SESSION_ADMIN_TOKEN_KEY) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  private setAdminToken(token: string | undefined): void {
+    try {
+      if (token) window.sessionStorage.setItem(SESSION_ADMIN_TOKEN_KEY, token);
+      else window.sessionStorage.removeItem(SESSION_ADMIN_TOKEN_KEY);
+    } catch {
+      // Ignore storage failure
+    }
+  }
+
+  private isLocalOrigin(): boolean {
+    if (typeof window === 'undefined') return false;
+    const host = window.location.hostname;
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  }
+
+  override getStorageMode(): VaultStorageModeInfo {
+    return this.modeInfo;
+  }
+
+  override async initStorageMode(): Promise<VaultStorageModeInfo> {
+    if (this.probedStable) return this.modeInfo;
+    if (this.probeInFlight) return this.probeInFlight;
+
+    this.probeInFlight = (async () => {
+      try {
+        const res = await fetch(`${this.apiBase}/health`, {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store',
+        });
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('application/json')) {
+          const json = (await res.json()) as {
+            ok?: boolean;
+            dbBound?: boolean;
+            error?: string;
+          };
+          if (res.ok && json.ok && json.dbBound) {
+            this.modeInfo = { mode: 'cloudflare-d1', label: 'CLOUDFLARE D1 · LIVE' };
+            this.probedStable = true;
+            return this.modeInfo;
+          }
+          this.modeInfo = {
+            mode: 'd1-unbound',
+            label: 'D1 BINDING MISSING',
+            detail:
+              json.error ||
+              'Cloudflare D1 binding "DB" (portfolio-data) is not connected in Pages Settings -> Functions -> D1 database bindings.',
+          };
+          return this.modeInfo;
+        }
+
+        // HTML / non-JSON response usually means local Vite dev/preview SPA fallback without Pages Functions
+        if (this.isLocalOrigin()) {
+          this.modeInfo = {
+            mode: 'localStorage',
+            label: 'LOCAL STORAGE · DEV MODE',
+            detail: 'Local dev server detected without /api/vault runtime; using browser localStorage.',
+          };
+          this.probedStable = true;
+          return this.modeInfo;
+        }
+
+        this.modeInfo = {
+          mode: 'd1-unbound',
+          label: 'VAULT API UNREACHABLE',
+          detail:
+            'The /api/vault/health endpoint returned HTML instead of JSON. Ensure Cloudflare Pages Functions are deployed.',
+        };
+        return this.modeInfo;
+      } catch {
+        if (this.isLocalOrigin()) {
+          this.modeInfo = {
+            mode: 'localStorage',
+            label: 'LOCAL STORAGE · DEV MODE',
+            detail: 'Local dev server detected without /api/vault runtime; using browser localStorage.',
+          };
+          this.probedStable = true;
+          return this.modeInfo;
+        }
+        this.modeInfo = {
+          mode: 'd1-unbound',
+          label: 'VAULT API ERROR',
+          detail: 'Could not reach /api/vault/health on the server.',
+        };
+        return this.modeInfo;
+      } finally {
+        this.probeInFlight = null;
+      }
+    })();
+
+    return this.probeInFlight;
+  }
+
+  private async requestJson<T>(
+    path: string,
+    init: RequestInit = {},
+    withAdminAuth = false
+  ): Promise<{ status: number; json: T | null }> {
+    const headers = new Headers(init.headers || {});
+    if (init.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    if (withAdminAuth) {
+      const token = this.getAdminToken();
+      if (token && !headers.has('Authorization')) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+    }
+
+    const res = await fetch(`${this.apiBase}${path}`, {
+      ...init,
+      headers,
+      credentials: 'include',
+      cache: 'no-store',
+    });
+
+    if (res.status === 401 && withAdminAuth) {
+      setAdminAuthenticated(false);
+    }
+
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (!ct.includes('application/json')) {
+      return { status: res.status, json: null };
+    }
+    try {
+      const json = (await res.json()) as T;
+      return { status: res.status, json };
+    } catch {
+      return { status: res.status, json: null };
+    }
   }
 
   override async listRequests(): Promise<VaultRequest[]> {
-    const res = await fetch(`${this.apiBase}/admin/requests`, { credentials: 'include' });
-    if (!res.ok) return super.listRequests();
-    const json = (await res.json()) as { requests: VaultRequest[] };
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') return super.listRequests();
+    if (mode.mode === 'd1-unbound') {
+      throw new Error(mode.detail || 'Cloudflare D1 binding "DB" is missing.');
+    }
+
+    const { status, json } = await this.requestJson<{
+      ok?: boolean;
+      requests?: VaultRequest[];
+      error?: string;
+    }>('/admin/requests', { method: 'GET' }, true);
+
+    if (status === 401) {
+      throw new Error('ADMIN_UNAUTHORIZED');
+    }
+    if (status >= 400 || !json?.ok) {
+      throw new Error(json?.error || `Failed to load requests (HTTP ${status}).`);
+    }
     return json.requests || [];
+  }
+
+  override async getStatusByEmail(email: string): Promise<VaultRequest | null> {
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') return super.getStatusByEmail(email);
+    if (mode.mode === 'd1-unbound') return null;
+
+    const { status, json } = await this.requestJson<{
+      ok?: boolean;
+      data?: { status: VaultRequestStatus; needsConsent: boolean } | null;
+    }>(`/status?email=${encodeURIComponent(email.trim().toLowerCase())}`, { method: 'GET' });
+
+    if (status >= 400 || !json?.ok || !json.data) return null;
+    return {
+      id: '',
+      refCode: '',
+      fullName: '',
+      mobile: '',
+      email: email.trim().toLowerCase(),
+      profession: '',
+      company: '',
+      aadhaar: '',
+      accessReason: '',
+      consentAcceptedAt: json.data.needsConsent ? null : 'recorded',
+      consentVersion: LEGAL_CONSENT_VERSION,
+      status: json.data.status,
+      createdAt: '',
+      updatedAt: '',
+      accessCount: 0,
+    };
+  }
+
+  override async submitRequest(input: SubmitIdentityInput): Promise<VaultActionResult<VaultRequest>> {
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') return super.submitRequest(input);
+    if (mode.mode === 'd1-unbound') {
+      return {
+        ok: false,
+        error:
+          mode.detail ||
+          'Database binding "DB" is not connected in Cloudflare Pages. Submission cannot be saved.',
+      };
+    }
+
+    const { status, json } = await this.requestJson<VaultActionResult<VaultRequest>>('/requests', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+
+    if (!json) {
+      return { ok: false, error: `Unexpected server response while saving request (HTTP ${status}).` };
+    }
+    return json;
+  }
+
+  override async approveRequest(
+    id: string,
+    customCode: string,
+    adminNote?: string
+  ): Promise<VaultActionResult<VaultRequest>> {
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') return super.approveRequest(id, customCode, adminNote);
+    if (mode.mode === 'd1-unbound') {
+      return { ok: false, error: mode.detail || 'Cloudflare D1 binding "DB" is missing.' };
+    }
+
+    const { status, json } = await this.requestJson<VaultActionResult<VaultRequest>>(
+      `/admin/requests/${encodeURIComponent(id)}/approve`,
+      { method: 'POST', body: JSON.stringify({ customCode, adminNote }) },
+      true
+    );
+    if (status === 401) {
+      return { ok: false, unauthorized: true, error: 'Admin session expired. Sign in again.' };
+    }
+    return json || { ok: false, error: `Approval failed (HTTP ${status}).` };
+  }
+
+  override async revokeRequest(
+    id: string,
+    adminNote?: string
+  ): Promise<VaultActionResult<VaultRequest>> {
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') return super.revokeRequest(id, adminNote);
+    if (mode.mode === 'd1-unbound') {
+      return { ok: false, error: mode.detail || 'Cloudflare D1 binding "DB" is missing.' };
+    }
+
+    const { status, json } = await this.requestJson<VaultActionResult<VaultRequest>>(
+      `/admin/requests/${encodeURIComponent(id)}/revoke`,
+      { method: 'POST', body: JSON.stringify({ adminNote }) },
+      true
+    );
+    if (status === 401) {
+      return { ok: false, unauthorized: true, error: 'Admin session expired. Sign in again.' };
+    }
+    return json || { ok: false, error: `Revoke failed (HTTP ${status}).` };
+  }
+
+  override async rejectRequest(
+    id: string,
+    adminNote?: string
+  ): Promise<VaultActionResult<VaultRequest>> {
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') return super.rejectRequest(id, adminNote);
+    if (mode.mode === 'd1-unbound') {
+      return { ok: false, error: mode.detail || 'Cloudflare D1 binding "DB" is missing.' };
+    }
+
+    const { status, json } = await this.requestJson<VaultActionResult<VaultRequest>>(
+      `/admin/requests/${encodeURIComponent(id)}/reject`,
+      { method: 'POST', body: JSON.stringify({ adminNote }) },
+      true
+    );
+    if (status === 401) {
+      return { ok: false, unauthorized: true, error: 'Admin session expired. Sign in again.' };
+    }
+    return json || { ok: false, error: `Reject failed (HTTP ${status}).` };
+  }
+
+  override async deleteRequest(id: string): Promise<VaultActionResult> {
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') return super.deleteRequest(id);
+    if (mode.mode === 'd1-unbound') {
+      return { ok: false, error: mode.detail || 'Cloudflare D1 binding "DB" is missing.' };
+    }
+
+    const { status, json } = await this.requestJson<VaultActionResult>(
+      `/admin/requests/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      true
+    );
+    if (status === 401) {
+      return { ok: false, unauthorized: true, error: 'Admin session expired. Sign in again.' };
+    }
+    return json || { ok: false, error: `Delete failed (HTTP ${status}).` };
+  }
+
+  override async createDirectGrant(input: DirectGrantInput): Promise<VaultActionResult<VaultRequest>> {
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') return super.createDirectGrant(input);
+    if (mode.mode === 'd1-unbound') {
+      return { ok: false, error: mode.detail || 'Cloudflare D1 binding "DB" is missing.' };
+    }
+
+    const { status, json } = await this.requestJson<VaultActionResult<VaultRequest>>(
+      '/admin/direct-grant',
+      { method: 'POST', body: JSON.stringify(input) },
+      true
+    );
+    if (status === 401) {
+      return { ok: false, unauthorized: true, error: 'Admin session expired. Sign in again.' };
+    }
+    return json || { ok: false, error: `Direct grant failed (HTTP ${status}).` };
+  }
+
+  override async verifyUnlock(
+    email: string,
+    customCode: string,
+    consentReaffirmed: boolean,
+    consentTimestamp?: string
+  ): Promise<VaultActionResult<VaultSession>> {
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') {
+      return super.verifyUnlock(email, customCode, consentReaffirmed, consentTimestamp);
+    }
+    if (mode.mode === 'd1-unbound') {
+      return { ok: false, error: mode.detail || 'Cloudflare D1 binding "DB" is missing.' };
+    }
+
+    const { status, json } = await this.requestJson<VaultActionResult<VaultSession>>('/unlock', {
+      method: 'POST',
+      body: JSON.stringify({ email, customCode, consentReaffirmed, consentTimestamp }),
+    });
+    if (!json) {
+      return { ok: false, error: `Unlock verification failed (HTTP ${status}).` };
+    }
+    if (json.ok && json.data) {
+      saveVaultSession(json.data);
+    }
+    return json;
+  }
+
+  override async isSessionValid(session: VaultSession | null): Promise<boolean> {
+    if (!session) return false;
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') return super.isSessionValid(session);
+    if (mode.mode === 'd1-unbound') return false;
+
+    const { status, json } = await this.requestJson<{ ok?: boolean; valid?: boolean }>(
+      '/session/verify',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          requestId: session.requestId,
+          email: session.email,
+          codeHash: session.codeHash,
+        }),
+      }
+    );
+    if (status >= 400 || !json?.ok) return false;
+    return Boolean(json.valid);
+  }
+
+  override async verifyAdminLogin(username: string, password: string): Promise<VaultActionResult> {
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') return super.verifyAdminLogin(username, password);
+    if (mode.mode === 'd1-unbound') {
+      return { ok: false, error: mode.detail || 'Cloudflare D1 binding "DB" is missing.' };
+    }
+
+    const { status, json } = await this.requestJson<{
+      ok?: boolean;
+      token?: string;
+      error?: string;
+    }>('/admin/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+
+    if (!json?.ok || status >= 400) {
+      return { ok: false, error: json?.error || `Authentication failed (HTTP ${status}).` };
+    }
+
+    this.setAdminToken(json.token);
+    setAdminAuthenticated(true);
+    return { ok: true };
+  }
+
+  override async updateAdminCredentials(
+    currentUsername: string,
+    currentPassword: string,
+    newUsername: string,
+    newPassword: string
+  ): Promise<VaultActionResult> {
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') {
+      return super.updateAdminCredentials(currentUsername, currentPassword, newUsername, newPassword);
+    }
+    if (mode.mode === 'd1-unbound') {
+      return { ok: false, error: mode.detail || 'Cloudflare D1 binding "DB" is missing.' };
+    }
+
+    const { status, json } = await this.requestJson<VaultActionResult & { token?: string }>(
+      '/admin/credentials',
+      {
+        method: 'POST',
+        body: JSON.stringify({ currentUsername, currentPassword, newUsername, newPassword }),
+      },
+      true
+    );
+    if (status === 401 && !json?.error) {
+      return { ok: false, unauthorized: true, error: 'Admin session expired. Sign in again.' };
+    }
+    if (json?.ok && json.token) {
+      this.setAdminToken(json.token);
+    }
+    return json || { ok: false, error: `Update failed (HTTP ${status}).` };
+  }
+
+  override async exportBackup(): Promise<string> {
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') return super.exportBackup();
+    if (mode.mode === 'd1-unbound') {
+      throw new Error(mode.detail || 'Cloudflare D1 binding "DB" is missing.');
+    }
+
+    const { status, json } = await this.requestJson<{
+      ok?: boolean;
+      backup?: unknown;
+      error?: string;
+    }>('/admin/backup', { method: 'GET' }, true);
+
+    if (status === 401) throw new Error('ADMIN_UNAUTHORIZED');
+    if (status >= 400 || !json?.ok) {
+      throw new Error(json?.error || `Export failed (HTTP ${status}).`);
+    }
+    return JSON.stringify(json.backup, null, 2);
+  }
+
+  override async importBackup(jsonText: string): Promise<VaultActionResult<{ count: number }>> {
+    const mode = await this.initStorageMode();
+    if (mode.mode === 'localStorage') return super.importBackup(jsonText);
+    if (mode.mode === 'd1-unbound') {
+      return { ok: false, error: mode.detail || 'Cloudflare D1 binding "DB" is missing.' };
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(jsonText);
+    } catch {
+      return { ok: false, error: 'Failed to parse JSON backup file.' };
+    }
+
+    const { status, json } = await this.requestJson<VaultActionResult<{ count: number }>>(
+      '/admin/backup',
+      { method: 'POST', body: JSON.stringify(parsed) },
+      true
+    );
+    if (status === 401) {
+      return { ok: false, unauthorized: true, error: 'Admin session expired. Sign in again.' };
+    }
+    return json || { ok: false, error: `Import failed (HTTP ${status}).` };
   }
 }
 
-const d1ApiUrl = (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-  ?.VITE_VAULT_API_URL;
+const d1ApiUrl =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+    ?.VITE_VAULT_API_URL || '/api/vault';
 
-export const vaultStore: VaultRepository = d1ApiUrl
-  ? new CloudflareApiVaultRepository(d1ApiUrl)
-  : new LocalVaultRepository();
+export const vaultStore: VaultRepository = new CloudflareApiVaultRepository(d1ApiUrl);

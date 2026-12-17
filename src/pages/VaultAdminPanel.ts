@@ -61,6 +61,7 @@ export function renderVaultAdminPanel(): string {
               </div>
             </div>
 
+            <div class="vault-form-banner-err" id="adminLoginD1Banner" hidden style="margin-bottom:16px"></div>
             <div class="vault-form-banner-err" id="adminLoginErr" hidden style="margin-bottom:16px"></div>
 
             <div class="vault-admin-login-foot">
@@ -84,10 +85,13 @@ export function renderVaultAdminPanel(): string {
                 <div class="vault-admin-kicker">EDITION 03 · PRIVATE CLEARANCE</div>
                 <div class="vault-admin-title">UNFILTERED VAULT COMMAND</div>
               </div>
-              <span class="vault-storage-pill">${escapeHtml(storage.label)}</span>
+              <span class="vault-storage-pill" id="adminStoragePill">${escapeHtml(storage.label)}</span>
             </div>
 
             <div class="vault-admin-actions">
+              <button type="button" class="glass-toggle vault-sm-btn" id="refreshRequestsBtn" title="Reload dossiers">
+                <span>Refresh</span>
+              </button>
               <button type="button" class="btn-solid vault-sm-btn" id="openDirectGrantBtn">
                 ${Icons.plus('ico-sm')}
                 <span>Direct Grant</span>
@@ -146,6 +150,7 @@ export function renderVaultAdminPanel(): string {
           </div>
 
           <div class="vault-toast" id="adminToast" hidden></div>
+          <div class="vault-form-banner-err" id="adminDashErrorBanner" hidden style="margin-bottom:16px"></div>
 
           <!-- DOSSIER LIST -->
           <div class="vault-request-list" id="adminRequestList"></div>
@@ -249,11 +254,11 @@ export function renderVaultAdminPanel(): string {
           </div>
           <div class="vault-d1-body">
             <p class="body-copy" style="font-size:0.9rem">
-              Currently active adapter: <strong>${escapeHtml(storage.label)}</strong>. When you attach your Cloudflare
-              D1 database, deploy <code>db/schema.sql</code> and point <code>VITE_VAULT_API_URL</code> to your Pages Function endpoint.
+              Currently active adapter: <strong id="d1ModeLabel">${escapeHtml(storage.label)}</strong>. Attach Cloudflare D1
+              database <code>portfolio-data</code> as variable binding <code>DB</code> in Pages Settings → Functions → D1 database bindings.
             </p>
             <div class="vault-d1-cmd-box">
-              <code>npx wrangler d1 execute kunal_vault_db --remote --file=db/schema.sql</code>
+              <code>npx wrangler d1 execute portfolio-data --remote --file=db/schema.sql</code>
             </div>
             <div class="vault-d1-actions">
               <button type="button" class="btn-solid vault-sm-btn" id="exportBackupBtn">
@@ -284,6 +289,11 @@ export function bindVaultAdminPanel(root: HTMLElement, onExitToSite: () => void)
   const requestListEl = root.querySelector<HTMLElement>('#adminRequestList');
   const searchInput = root.querySelector<HTMLInputElement>('#adminSearchInput');
   const toastEl = root.querySelector<HTMLElement>('#adminToast');
+  const storagePillEl = root.querySelector<HTMLElement>('#adminStoragePill');
+  const d1ModeLabelEl = root.querySelector<HTMLElement>('#d1ModeLabel');
+  const loginD1Banner = root.querySelector<HTMLElement>('#adminLoginD1Banner');
+  const dashErrorBanner = root.querySelector<HTMLElement>('#adminDashErrorBanner');
+  const refreshBtn = root.querySelector<HTMLButtonElement>('#refreshRequestsBtn');
 
   let activeFilter: 'all' | VaultRequestStatus = 'all';
   let searchTerm = '';
@@ -299,6 +309,28 @@ export function bindVaultAdminPanel(root: HTMLElement, onExitToSite: () => void)
     }, 3400);
   };
 
+  const syncStorageMode = async () => {
+    const info = await vaultStore.initStorageMode();
+    if (storagePillEl) storagePillEl.textContent = info.label;
+    if (d1ModeLabelEl) d1ModeLabelEl.textContent = info.label;
+    if (info.mode === 'd1-unbound') {
+      const msg =
+        info.detail ||
+        'Cloudflare D1 binding "DB" (portfolio-data) is missing. Attach it in Cloudflare Pages Settings -> Functions -> D1 database bindings.';
+      if (loginD1Banner) {
+        loginD1Banner.textContent = msg;
+        loginD1Banner.hidden = false;
+      }
+      if (dashErrorBanner) {
+        dashErrorBanner.textContent = msg;
+        dashErrorBanner.hidden = false;
+      }
+    } else {
+      if (loginD1Banner) loginD1Banner.hidden = true;
+    }
+    return info;
+  };
+
   root.querySelector('#adminBackHomeBtn')?.addEventListener('click', (e) => {
     e.preventDefault();
     onExitToSite();
@@ -312,7 +344,28 @@ export function bindVaultAdminPanel(root: HTMLElement, onExitToSite: () => void)
   });
 
   const renderDashboard = async () => {
-    const items = await vaultStore.listRequests();
+    const modeInfo = await syncStorageMode();
+    let items;
+    try {
+      items = await vaultStore.listRequests();
+      if (dashErrorBanner && modeInfo.mode !== 'd1-unbound') {
+        dashErrorBanner.hidden = true;
+        dashErrorBanner.textContent = '';
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg === 'ADMIN_UNAUTHORIZED') {
+        setAdminAuthenticated(false);
+        showToast('Admin session expired. Please authenticate again.');
+        await showCorrectView();
+        return;
+      }
+      if (dashErrorBanner) {
+        dashErrorBanner.textContent = msg;
+        dashErrorBanner.hidden = false;
+      }
+      return;
+    }
 
     const kpiTotal = root.querySelector('#kpiTotal');
     const kpiPending = root.querySelector('#kpiPending');
@@ -530,8 +583,24 @@ export function bindVaultAdminPanel(root: HTMLElement, onExitToSite: () => void)
   });
 
   root.querySelector('#adminSignOutBtn')?.addEventListener('click', async () => {
+    if (vaultStore.getStorageMode().mode === 'cloudflare-d1') {
+      void fetch('/api/vault/admin/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+    }
     setAdminAuthenticated(false);
     await showCorrectView();
+  });
+
+  refreshBtn?.addEventListener('click', async () => {
+    const lbl = refreshBtn.querySelector('span');
+    refreshBtn.disabled = true;
+    if (lbl) lbl.textContent = 'Refreshing...';
+    try {
+      await renderDashboard();
+      showToast('Dossiers synced.');
+    } finally {
+      refreshBtn.disabled = false;
+      if (lbl) lbl.textContent = 'Refresh';
+    }
   });
 
   root.querySelectorAll<HTMLButtonElement>('#adminFilterPills .pill').forEach((btn) => {
@@ -573,6 +642,11 @@ export function bindVaultAdminPanel(root: HTMLElement, onExitToSite: () => void)
       const inp = requestListEl.querySelector<HTMLInputElement>(`input[data-code-input="${CSS.escape(id)}"]`);
       const code = (inp?.value || '').trim();
       const res = await vaultStore.approveRequest(id, code);
+      if (res.unauthorized) {
+        setAdminAuthenticated(false);
+        await showCorrectView();
+        return;
+      }
       if (!res.ok || !res.data) {
         showToast(res.error || 'Failed to approve request.');
         return;
@@ -583,7 +657,7 @@ export function bindVaultAdminPanel(root: HTMLElement, onExitToSite: () => void)
     }
 
     if (act === 'copy-code' || act === 'copy-email') {
-      const all = await vaultStore.listRequests();
+      const all = await vaultStore.listRequests().catch(() => []);
       const req = all.find((r) => r.id === id);
       if (!req) return;
       const text =
@@ -600,14 +674,32 @@ export function bindVaultAdminPanel(root: HTMLElement, onExitToSite: () => void)
     }
 
     if (act === 'revoke') {
-      await vaultStore.revokeRequest(id);
+      const res = await vaultStore.revokeRequest(id);
+      if (res.unauthorized) {
+        setAdminAuthenticated(false);
+        await showCorrectView();
+        return;
+      }
+      if (!res.ok) {
+        showToast(res.error || 'Failed to revoke access.');
+        return;
+      }
       showToast('Access revoked. Any active session for this user is now invalidated.');
       await renderDashboard();
       return;
     }
 
     if (act === 'reject') {
-      await vaultStore.rejectRequest(id);
+      const res = await vaultStore.rejectRequest(id);
+      if (res.unauthorized) {
+        setAdminAuthenticated(false);
+        await showCorrectView();
+        return;
+      }
+      if (!res.ok) {
+        showToast(res.error || 'Failed to reject request.');
+        return;
+      }
       showToast('Request marked as rejected.');
       await renderDashboard();
       return;
@@ -621,7 +713,16 @@ export function bindVaultAdminPanel(root: HTMLElement, onExitToSite: () => void)
 
     if (act === 'confirm-delete') {
       pendingDeleteConfirm.delete(id);
-      await vaultStore.deleteRequest(id);
+      const res = await vaultStore.deleteRequest(id);
+      if (res.unauthorized) {
+        setAdminAuthenticated(false);
+        await showCorrectView();
+        return;
+      }
+      if (!res.ok) {
+        showToast(res.error || 'Failed to delete dossier.');
+        return;
+      }
       showToast('Dossier deleted.');
       await renderDashboard();
     }
@@ -698,15 +799,25 @@ export function bindVaultAdminPanel(root: HTMLElement, onExitToSite: () => void)
   // Backup & Cloudflare D1 Modal
   root.querySelector('#openD1BackupBtn')?.addEventListener('click', () => openModal('d1BackupModal'));
   root.querySelector('#exportBackupBtn')?.addEventListener('click', async () => {
-    const json = await vaultStore.exportBackup();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kps-unfiltered-vault-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Vault JSON backup downloaded.');
+    try {
+      const json = await vaultStore.exportBackup();
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kps-unfiltered-vault-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Vault JSON backup downloaded.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Export failed.';
+      if (msg === 'ADMIN_UNAUTHORIZED') {
+        setAdminAuthenticated(false);
+        await showCorrectView();
+        return;
+      }
+      showToast(msg);
+    }
   });
 
   root.querySelector<HTMLInputElement>('#importBackupInput')?.addEventListener('change', async (e) => {
@@ -731,11 +842,26 @@ export function bindVaultAdminPanel(root: HTMLElement, onExitToSite: () => void)
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') closeAllModals();
   };
-  document.addEventListener('keydown', onKey);
+  const onVisibilityChange = () => {
+    if (!document.hidden && isAdminAuthenticated()) {
+      void renderDashboard();
+    }
+  };
+  const onStorageSync = (e: StorageEvent) => {
+    if (e.key === 'kps_vault_requests_v1' && isAdminAuthenticated()) {
+      void renderDashboard();
+    }
+  };
 
-  void showCorrectView();
+  document.addEventListener('keydown', onKey);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('storage', onStorageSync);
+
+  void syncStorageMode().then(() => showCorrectView());
 
   return () => {
     document.removeEventListener('keydown', onKey);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('storage', onStorageSync);
   };
 }
