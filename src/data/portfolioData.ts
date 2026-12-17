@@ -72,7 +72,7 @@ export const PERSON_DATA = {
   nameLines: ['Kunal', 'Pratap Singh'],
   heroDesc:
     'Product builder, marketer, and operator in Greater Noida. I build practical web software and run its growth and daily operations.',
-  heroImage: '/assets/kunal-portrait.png',
+  heroImage: '/assets/kunal-portrait-sym.jpg',
   identityHighlights: [
     { icon: 'mapPin' as const, label: 'Location', value: 'Greater Noida', sub: 'Delhi NCR' },
     { icon: 'layers' as const, label: 'Focus', value: 'Product · Ops', sub: 'Build to Growth' },
