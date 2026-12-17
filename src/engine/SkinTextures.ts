@@ -2,207 +2,169 @@ import * as THREE from 'three';
 
 export interface SkinTextureSet {
   albedoMap: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
   dispose: () => void;
 }
 
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/**
+ * Clean monochrome porcelain-alabaster skin PBR generator.
+ * - Avoids horizontal fold bands, dark crease slashes, and heavy spotted pores
+ *   so the hand never reads dirty, scarred, or zombie-like behind frosted glass.
+ * - Relies on ultra-subtle organic micro-velvet grain (~2.5% albedo variation,
+ *   gentle 0.35 normal relief, smooth 0.48-0.60 roughness) and real 3D soft
+ *   lighting/shadows for anatomical depth.
+ */
+function hash2(x: number, y: number): number {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return n - Math.floor(n);
 }
 
-/**
- * Generates seamless 512x512 procedural PBR maps for a pale spectral/ethereal human hand:
- * - Albedo: pale alabaster/milky ivory skin with subtle organic mottling & faint grey-rose undertones
- * - Bump: cellular pores, dermal micro-ridges, and subtle knuckle/skin creases
- * - Roughness: realistic skin micro-specularity variance (0.38 - 0.66)
- */
+function valueNoise(x: number, y: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+
+  const a = hash2(ix, iy);
+  const b = hash2(ix + 1, iy);
+  const c = hash2(ix, iy + 1);
+  const d = hash2(ix + 1, iy + 1);
+
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+
+function fbm(x: number, y: number, octaves = 3): number {
+  let value = 0;
+  let amp = 0.5;
+  let freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    value += amp * valueNoise(x * freq, y * freq);
+    freq *= 2.02;
+    amp *= 0.5;
+  }
+  return value;
+}
+
 export function createSkinTextures(lowPower = false): SkinTextureSet {
   const size = lowPower ? 256 : 512;
-  const rand = mulberry32(20261215);
-  const blobCount = lowPower ? 40 : 95;
-  const grainCount = lowPower ? 600 : 2200;
-  const creaseCount = lowPower ? 32 : 64;
-  const poreCount = lowPower ? 1200 : 5200;
-  const roughSpotCount = lowPower ? 55 : 120;
 
-  // 1. PALE SPECTRAL ALBEDO
   const albedoCanvas = document.createElement('canvas');
   albedoCanvas.width = size;
   albedoCanvas.height = size;
   const aCtx = albedoCanvas.getContext('2d')!;
+  const aImg = aCtx.createImageData(size, size);
 
-  aCtx.fillStyle = '#e5e2dd';
-  aCtx.fillRect(0, 0, size, size);
-
-  // Subtle organic tonal variation (milky white & soft smoke-grey)
-  for (let i = 0; i < blobCount; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const r = 26 + rand() * 72;
-    const roll = rand();
-    const color =
-      roll > 0.55
-        ? 'rgba(255, 255, 255, 0.085)'
-        : roll > 0.18
-          ? 'rgba(186, 184, 188, 0.085)'
-          : 'rgba(218, 200, 198, 0.065)'; // whisper-faint warm ivory-blush undertone
-    for (const ox of [-size, 0, size]) {
-      for (const oy of [-size, 0, size]) {
-        const g = aCtx.createRadialGradient(x + ox, y + oy, 2, x + ox, y + oy, r);
-        g.addColorStop(0, color);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        aCtx.fillStyle = g;
-        aCtx.beginPath();
-        aCtx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
-        aCtx.fill();
-      }
-    }
-  }
-
-  // Whisper-faint smoke-grey subsurface veins
-  aCtx.lineCap = 'round';
-  for (let v = 0; v < 5; v++) {
-    let vx = rand() * size;
-    let vy = rand() * size;
-    aCtx.strokeStyle = 'rgba(132, 136, 144, 0.05)';
-    aCtx.lineWidth = 2.5 + rand() * 3.0;
-    aCtx.beginPath();
-    aCtx.moveTo(vx, vy);
-    for (let s = 0; s < 5; s++) {
-      vx += (rand() - 0.35) * 70;
-      vy += (rand() - 0.5) * 65;
-      aCtx.lineTo(vx, vy);
-    }
-    aCtx.stroke();
-  }
-
-  // Micro tonal grain + subtle skin pore shadows
-  for (let i = 0; i < grainCount; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const rad = 0.5 + rand() * 1.15;
-    aCtx.fillStyle = rand() > 0.45 ? 'rgba(255, 255, 255, 0.065)' : 'rgba(154, 152, 160, 0.065)';
-    aCtx.beginPath();
-    aCtx.arc(x, y, rad, 0, Math.PI * 2);
-    aCtx.fill();
-  }
-
-  // Soft knuckle/joint crease shading bands (repeating cleanly)
-  for (let k = 0; k < 6; k++) {
-    const ky = (k / 6) * size;
-    const grad = aCtx.createLinearGradient(0, ky - 8, 0, ky + 8);
-    grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(0.5, 'rgba(130, 128, 136, 0.075)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    aCtx.fillStyle = grad;
-    aCtx.fillRect(0, ky - 8, size, 16);
-  }
-
-  // 2. BUMP MAP (pores, dermal ridges, and subtle organic creases)
-  const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = size;
-  bumpCanvas.height = size;
-  const bCtx = bumpCanvas.getContext('2d')!;
-
-  bCtx.fillStyle = '#808080';
-  bCtx.fillRect(0, 0, size, size);
-
-  bCtx.strokeStyle = 'rgba(224, 224, 224, 0.095)';
-  bCtx.lineWidth = 1.1;
-  for (let y = -size; y < size * 2; y += 4.5) {
-    bCtx.beginPath();
-    bCtx.moveTo(0, y);
-    for (let x = 0; x <= size; x += 28) {
-      bCtx.lineTo(x, y + Math.sin(x * 0.032 + y * 0.022) * 3.4 + (rand() - 0.5) * 1.5);
-    }
-    bCtx.stroke();
-  }
-
-  // Sculpted knuckle / phalanx skin creases
-  for (let c = 0; c < creaseCount; c++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const len = 24 + rand() * 52;
-    const ang = (rand() - 0.5) * 0.42;
-    bCtx.strokeStyle = 'rgba(42, 42, 42, 0.22)';
-    bCtx.lineWidth = 1.0 + rand() * 0.9;
-    bCtx.beginPath();
-    bCtx.moveTo(x, y);
-    bCtx.quadraticCurveTo(
-      x + Math.cos(ang) * len * 0.5,
-      y + Math.sin(ang) * len * 0.5 + (rand() - 0.5) * 4.5,
-      x + Math.cos(ang) * len,
-      y + Math.sin(ang) * len
-    );
-    bCtx.stroke();
-  }
-
-  for (let p = 0; p < poreCount; p++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const pr = 0.5 + rand() * 1.0;
-    bCtx.fillStyle = 'rgba(42, 42, 42, 0.22)';
-    bCtx.beginPath();
-    bCtx.arc(x, y, pr, 0, Math.PI * 2);
-    bCtx.fill();
-
-    bCtx.fillStyle = 'rgba(220, 220, 220, 0.11)';
-    bCtx.beginPath();
-    bCtx.arc(x - 0.6, y - 0.6, pr * 0.8, 0, Math.PI * 2);
-    bCtx.fill();
-  }
-
-  // 3. ROUGHNESS MAP (0.38..0.66)
   const roughCanvas = document.createElement('canvas');
   roughCanvas.width = size;
   roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d')!;
+  const rImg = rCtx.createImageData(size, size);
 
-  rCtx.fillStyle = 'rgb(134, 134, 134)';
-  rCtx.fillRect(0, 0, size, size);
+  const normalCanvas = document.createElement('canvas');
+  normalCanvas.width = size;
+  normalCanvas.height = size;
+  const nCtx = normalCanvas.getContext('2d')!;
+  const nImg = nCtx.createImageData(size, size);
 
-  for (let i = 0; i < roughSpotCount; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const r = 16 + rand() * 44;
-    const v = rand() > 0.5 ? 'rgba(98, 98, 98, 0.16)' : 'rgba(170, 170, 170, 0.14)';
-    const g = rCtx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, v);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    rCtx.fillStyle = g;
-    rCtx.beginPath();
-    rCtx.arc(x, y, r, 0, Math.PI * 2);
-    rCtx.fill();
+  // Clean smooth micro-height field (tileable over repeat=3)
+  const heights = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    const ny = y / size;
+    for (let x = 0; x < size; x++) {
+      const nx = x / size;
+      const idx = y * size + x;
+      const p = idx * 4;
+
+      // Soft, multi-scale velvety noise (no directional stripes or sharp lines)
+      const macro = fbm(nx * 5.0, ny * 5.0, 2);
+      const micro = fbm(nx * 28.0 + 7.3, ny * 28.0 + 3.1, 3);
+      const grain = hash2(x, y);
+
+      // Gentle +-2.5% monochrome tonal variation around neutral porcelain (#e6e4e2)
+      const toneShift = (macro - 0.5) * 7.0 + (micro - 0.5) * 4.0 + (grain - 0.5) * 1.5;
+      const baseLum = Math.max(216, Math.min(242, 230 + toneShift));
+
+      // Extremely restrained neutral-ivory balance
+      aImg.data[p] = Math.round(Math.min(255, baseLum + 1));
+      aImg.data[p + 1] = Math.round(baseLum);
+      aImg.data[p + 2] = Math.round(Math.max(0, baseLum - 1));
+      aImg.data[p + 3] = 255;
+
+      // Smooth velvety skin roughness: 0.48 - 0.60 (approx 122 - 153)
+      const roughVal = Math.max(
+        122,
+        Math.min(153, Math.round(138 + (macro - 0.5) * 16 + (micro - 0.5) * 10)),
+      );
+      rImg.data[p] = roughVal;
+      rImg.data[p + 1] = roughVal;
+      rImg.data[p + 2] = roughVal;
+      rImg.data[p + 3] = 255;
+
+      // Subtle height field for velvet tangent normal map
+      heights[idx] = macro * 0.45 + micro * 0.55;
+    }
   }
+
+  // Convert height field -> soft tangent-space normal map
+  const normalStrength = 0.35;
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const idx = y * size + x;
+      const p = idx * 4;
+
+      const dX = (heights[y * size + xp] - heights[y * size + xm]) * normalStrength;
+      const dY = (heights[yp * size + x] - heights[ym * size + x]) * normalStrength;
+
+      const nx = -dX;
+      const ny = -dY;
+      const nz = 1.0;
+      const invLen = 1 / Math.hypot(nx, ny, nz);
+
+      nImg.data[p] = Math.round((nx * invLen * 0.5 + 0.5) * 255);
+      nImg.data[p + 1] = Math.round((ny * invLen * 0.5 + 0.5) * 255);
+      nImg.data[p + 2] = Math.round((nz * invLen * 0.5 + 0.5) * 255);
+      nImg.data[p + 3] = 255;
+    }
+  }
+
+  aCtx.putImageData(aImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  nCtx.putImageData(nImg, 0, 0);
 
   const albedoMap = new THREE.CanvasTexture(albedoCanvas);
   albedoMap.colorSpace = THREE.SRGBColorSpace;
-  albedoMap.wrapS = albedoMap.wrapT = THREE.RepeatWrapping;
-  albedoMap.repeat.set(2, 2);
+  albedoMap.wrapS = THREE.RepeatWrapping;
+  albedoMap.wrapT = THREE.RepeatWrapping;
+  albedoMap.repeat.set(3, 3);
+  albedoMap.needsUpdate = true;
 
-  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(3, 3);
+  const normalMap = new THREE.CanvasTexture(normalCanvas);
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.repeat.set(3, 3);
+  normalMap.needsUpdate = true;
 
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
-  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(2, 2);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(3, 3);
+  roughnessMap.needsUpdate = true;
 
   return {
     albedoMap,
-    bumpMap,
+    normalMap,
     roughnessMap,
     dispose: () => {
       albedoMap.dispose();
-      bumpMap.dispose();
+      normalMap.dispose();
       roughnessMap.dispose();
     },
   };

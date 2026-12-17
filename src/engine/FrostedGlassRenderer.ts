@@ -40,7 +40,7 @@ const WATER_WAVE_FRAG = /* glsl */ `
     float r = dot(p, p);
     if (r > 1.0) discard;
     float brush = (exp(-r * 5.0) - EDGE) / (1.0 - EDGE);
-    brush *= 0.55 + 0.45 * cos(sqrt(r) * PI * 2.0 * 3.5);
+    brush *= 0.74 + 0.26 * cos(sqrt(r) * PI * 2.0 * 2.2);
     gl_FragColor = vec4(vec3(brush * vOpacity * vOpacity), 1.0);
   }
 `;
@@ -125,15 +125,19 @@ const COMPOSITE_FRAG = /* glsl */ `
     float ambY = cos(vUv.y * 8.4 + animTime * 0.38) * sin(vUv.x * 6.0 + animTime * 0.27);
     vec2 ambientSwell = vec2(ambX, ambY) * 0.0022;
 
-    float waterTheta = waterH * TAU * 0.85;
+    float waterTheta = waterH * TAU * 0.34;
     vec2 waterDir = vec2(sin(waterTheta), cos(waterTheta));
-    vec2 waterPush = waterDir * waterH * 0.022 + vec2(-ex, -ey) * 0.016 + ambientSwell;
+    vec2 tipDeltaPre = (vUv - uContactUV) * vec2(aspect, 1.0);
+    float distPre = length(tipDeltaPre);
+    // Keep the pressing finger pad crisp & anatomically undistorted while radiating ripples outward around it
+    float tipClearZone = mix(0.20, 1.0, smoothstep(0.016, 0.056, distPre));
+    vec2 waterPush = (waterDir * waterH * 0.011 + vec2(-ex, -ey) * 0.010 + ambientSwell) * tipClearZone;
 
-    vec3 waterNormal = normalize(vec3(-ex * 24.0 - ambX * 0.38, -ey * 24.0 - ambY * 0.38, 1.0));
+    vec3 waterNormal = normalize(vec3(-ex * 16.0 - ambX * 0.34, -ey * 16.0 - ambY * 0.34, 1.0));
     vec3 waterLight = normalize(vec3(-0.32, 0.54, 1.0));
     float rawSpec = pow(max(dot(waterNormal, waterLight), 0.0), 26.0);
     float flatSpec = pow(max(waterLight.z, 0.0), 26.0);
-    float waterGlint = clamp((rawSpec - flatSpec) / max(1.0 - flatSpec, 0.0001), 0.0, 1.0);
+    float waterGlint = clamp((rawSpec - flatSpec) / max(1.0 - flatSpec, 0.0001), 0.0, 1.0) * tipClearZone;
 
     // 2. Semi-liquid frost fingertip contact distortion & oval fingerprint smudge
     vec2 liquidWarp = waterPush;
@@ -151,29 +155,29 @@ const COMPOSITE_FRAG = /* glsl */ `
         float life = 1.0 - cp.z;
         float lifeFade = life * life;
 
-        float spreadRadius = mix(0.010, 0.062, smoothstep(0.0, 1.0, cp.z));
-        float band = exp(-pow((d - spreadRadius) / 0.015, 2.0));
+        float spreadRadius = mix(0.014, 0.068, smoothstep(0.0, 1.0, cp.z));
+        float band = exp(-pow((d - spreadRadius) / 0.016, 2.0));
 
         vec2 dir = delta / max(d, 0.0005);
-        liquidWarp += dir * (band * sin((d - spreadRadius) * 92.0) * 0.0036 * lifeFade * cp.w);
+        liquidWarp += dir * (band * sin((d - spreadRadius) * 72.0) * 0.0022 * lifeFade * cp.w) * tipClearZone;
 
-        float ridges = 0.82 + 0.18 * sin(dOval * 520.0);
+        float ridges = 0.86 + 0.14 * sin(dOval * 420.0);
         float ovalMask = smoothstep(0.028, 0.004, dOval);
-        smudgeBloom += cp.w * life * (ovalMask * 0.24 * ridges + smoothstep(spreadRadius * 1.1, 0.0, d) * 0.12);
-        rippleRing += cp.w * lifeFade * band * 0.13;
+        smudgeBloom += cp.w * life * (ovalMask * 0.20 * ridges + smoothstep(spreadRadius * 1.1, 0.0, d) * 0.09);
+        rippleRing += cp.w * lifeFade * band * 0.10;
       }
     }
 
-    vec2 tipDelta = (vUv - uContactUV) * vec2(aspect, 1.0);
-    float distToTip = length(tipDelta);
-    if (uContactStrength > 0.02 && distToTip < 0.058) {
-      float indent = (1.0 - smoothstep(0.0, 0.054, distToTip)) * uContactStrength;
-      liquidWarp -= tipDelta * (indent * 0.042);
+    vec2 tipDelta = tipDeltaPre;
+    float distToTip = distPre;
+    if (uContactStrength > 0.02 && distToTip < 0.056) {
+      float indent = (1.0 - smoothstep(0.0, 0.054, distToTip)) * smoothstep(0.0, 0.016, distToTip) * uContactStrength;
+      liquidWarp -= tipDelta * (indent * 0.015);
     }
 
     vec2 refractedUv = clamp(vUv + liquidWarp, 0.001, 0.999);
 
-    // 3. Depth behind glass & smooth continuous pad-only clarity transition
+    // 3. Depth behind glass & smooth distance-proportional satin frost
     float rawDepth = texture2D(tDepth, refractedUv).r;
     float linearZ = linearizeDepth(rawDepth);
     float distBehindGlass = max(0.0, linearZ - uGlassDistance);
@@ -183,20 +187,20 @@ const COMPOSITE_FRAG = /* glsl */ `
 
     vec4 sharp = texture2D(tSharp, refractedUv);
 
-    float tipMask = uContactStrength * (1.0 - smoothstep(0.010, 0.048, distToTip));
+    float tipMask = uContactStrength * (1.0 - smoothstep(0.012, 0.056, distToTip));
     float depthClose = 1.0 - smoothstep(0.004, 0.18, distBehindGlass);
-    float baseFrost = mix(0.66, 1.0, smoothstep(0.08, 0.88, distBehindGlass));
+    float baseFrost = mix(0.24, 0.88, smoothstep(0.04, 1.05, distBehindGlass));
 
     float edgeFeather = 1.0 - smoothstep(0.15, 0.85, sharp.a);
     float blurFactor = clamp(
-      max(mix(baseFrost, 0.045, tipMask * depthClose), edgeFeather * 0.65),
-      0.045,
+      max(mix(baseFrost, 0.035, tipMask * depthClose), edgeFeather * 0.55),
+      0.035,
       1.0
     );
 
     float n1 = hash12(gl_FragCoord.xy + fract(uTime * 0.01)) - 0.5;
     float n2 = hash12(gl_FragCoord.xy * 1.37 + 19.3) - 0.5;
-    vec2 frostJitter = vec2(n1, n2) * (blurFactor * 0.0044);
+    vec2 frostJitter = vec2(n1, n2) * (blurFactor * 0.0032);
     vec2 sampleUv = clamp(refractedUv + frostJitter, 0.001, 0.999);
 
     vec4 soft  = texture2D(tBlurSoft, sampleUv);
@@ -215,13 +219,15 @@ const COMPOSITE_FRAG = /* glsl */ `
       frostedHand = mix(heavy, ultra, (blurFactor - 0.72) / 0.28);
     }
 
-    frostedHand.rgb *= mix(1.0, 0.86, smoothstep(0.35, 1.0, blurFactor));
-    frostedHand.a *= mix(1.0, 0.92, smoothstep(0.45, 1.0, blurFactor));
+    float depthShade = mix(1.0, 0.76, smoothstep(0.08, 1.05, distBehindGlass));
+    frostedHand.rgb *= depthShade;
+    frostedHand.rgb *= mix(1.0, 0.90, smoothstep(0.35, 1.0, blurFactor));
+    frostedHand.a *= mix(1.0, 0.95, smoothstep(0.45, 1.0, blurFactor));
 
-    // Deeper obsidian visibility calibration for -0.54..-0.78 open ghostly hand
-    float depthFog = 1.0 - smoothstep(0.58, 2.20, distBehindGlass);
-    frostedHand.rgb *= mix(0.08, 1.0, depthFog);
-    frostedHand.a *= smoothstep(2.40, 0.48, distBehindGlass);
+    // Spectral frosted visibility extending deeper into obsidian room while fading elbow/shoulder gracefully
+    float depthFog = 1.0 - smoothstep(0.75, 2.35, distBehindGlass);
+    frostedHand.rgb *= mix(0.14, 1.0, depthFog);
+    frostedHand.a *= smoothstep(2.45, 0.55, distBehindGlass);
 
     float rightVig = 1.0 - smoothstep(0.88, 1.0, vUv.x);
     float bottomVig = 1.0 - smoothstep(0.14, 0.0, vUv.y) * 0.62;
@@ -234,36 +240,36 @@ const COMPOSITE_FRAG = /* glsl */ `
     float causticBand = sin((centered.x * 5.6 + animTime * 0.32) + cos(centered.y * 4.8 - animTime * 0.26));
     float caustic = pow(0.5 + 0.5 * causticBand, 4.0) * 0.016;
 
-    vec3 roomBg = mix(vec3(0.032, 0.035, 0.042), vec3(0.008, 0.009, 0.012), smoothstep(0.0, 1.18, radial));
-    roomBg += vec3(0.018, 0.022, 0.028) * caustic;
-    roomBg += uPhaseTint * clamp(waterH * 0.16, 0.0, 0.14);
+    vec3 roomBg = mix(vec3(0.030, 0.033, 0.040), vec3(0.008, 0.009, 0.012), smoothstep(0.0, 1.18, radial));
+    roomBg += vec3(0.016, 0.020, 0.026) * caustic;
+    roomBg += uPhaseTint * clamp(waterH * 0.14, 0.0, 0.12);
 
     vec2 glowCenter = (uContactUV - 0.5) * vec2(aspect, 1.0);
     float handGlow = exp(-length(centered - glowCenter) * 2.3) * armVignette;
-    roomBg += vec3(0.028, 0.030, 0.036) * handGlow;
+    roomBg += vec3(0.009, 0.010, 0.013) * handGlow;
 
     vec3 comp = roomBg * (1.0 - frostedHand.a) + frostedHand.rgb;
 
-    // Specular sheen riding every live water ripple across the whole screen
-    comp += mix(vec3(0.82, 0.86, 0.94), uPhaseTint * 1.4, 0.16) * (waterGlint * 0.26);
-    comp += vec3(0.04, 0.045, 0.055) * clamp(waterH * 0.42, 0.0, 0.18);
+    // Restrained water refraction sheen (never washes out sculpted skin)
+    comp += mix(vec3(0.82, 0.86, 0.94), uPhaseTint * 1.4, 0.16) * (waterGlint * 0.13);
+    comp += vec3(0.03, 0.035, 0.045) * clamp(waterH * 0.16, 0.0, 0.08);
 
-    // Subtle contact shadow right around pressing fingertip pad
-    float contactShadow = uContactStrength * smoothstep(0.044, 0.012, distToTip) * (1.0 - smoothstep(0.0, 0.018, distToTip));
-    comp *= 1.0 - contactShadow * 0.24;
+    // Physical glass-pressure shadow around pressing fingertip pad
+    float contactShadow = uContactStrength * smoothstep(0.046, 0.012, distToTip) * (1.0 - smoothstep(0.0, 0.018, distToTip));
+    comp *= 1.0 - contactShadow * 0.30;
 
-    // 5. Milky-white semi-liquid smudge + restrained deep accent whisper on strong contact
-    smudgeBloom = clamp(smudgeBloom, 0.0, 0.26);
-    rippleRing = clamp(rippleRing, 0.0, 0.16);
+    // 5. Restrained semi-liquid condensation smudge (no white spotlight halo)
+    smudgeBloom = clamp(smudgeBloom, 0.0, 0.11);
+    rippleRing = clamp(rippleRing, 0.0, 0.08);
 
-    vec3 milkyFrost = vec3(0.92, 0.94, 0.96);
-    vec3 rippleTint = mix(milkyFrost, uPhaseTint * 1.2, clamp(uHighIntensity * 0.4, 0.0, 0.4));
+    vec3 milkyFrost = vec3(0.88, 0.90, 0.92);
+    vec3 rippleTint = mix(milkyFrost, uPhaseTint * 1.15, clamp(uHighIntensity * 0.4, 0.0, 0.4));
 
-    comp += milkyFrost * (smudgeBloom * 0.20);
-    comp += rippleTint * rippleRing;
+    comp += milkyFrost * (smudgeBloom * 0.065);
+    comp += rippleTint * (rippleRing * 0.55);
 
-    float activeRing = uContactStrength * smoothstep(0.040, 0.016, distToTip) * smoothstep(0.005, 0.018, distToTip);
-    comp += mix(milkyFrost, uPhaseTint * 1.15, uHighIntensity * 0.35) * (activeRing * 0.12);
+    float activeRing = uContactStrength * smoothstep(0.038, 0.015, distToTip) * smoothstep(0.005, 0.018, distToTip);
+    comp += mix(milkyFrost, uPhaseTint * 1.15, uHighIntensity * 0.35) * (activeRing * 0.045);
 
     float filmGrain = (hash12(gl_FragCoord.xy + fract(uTime * 0.37) * 100.0) - 0.5) * 0.014;
     comp += filmGrain;
@@ -409,7 +415,9 @@ export class FrostedGlassRenderer {
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.initTargets();
     this.initWaterSystem();
@@ -590,7 +598,7 @@ export class FrostedGlassRenderer {
     if (!this.renderer) return;
     const size = new THREE.Vector2();
     this.renderer.getDrawingBufferSize(size);
-    const scale = this.ultraCompact ? 0.5 : this.lowPower ? 0.62 : 1.0;
+    const scale = this.ultraCompact ? 0.55 : this.lowPower ? 0.8 : 1.0;
     const w = Math.max(64, Math.floor(size.x * scale));
     const h = Math.max(64, Math.floor(size.y * scale));
 
@@ -619,10 +627,14 @@ export class FrostedGlassRenderer {
       ...rtOpts,
       depthBuffer: false,
     });
-    this.blur3RT = new THREE.WebGLRenderTarget(Math.max(8, w >> 3), Math.max(8, h >> 3), {
-      ...rtOpts,
-      depthBuffer: false,
-    });
+    this.blur3RT = new THREE.WebGLRenderTarget(
+      this.lowPower ? Math.max(48, Math.round(w / 6)) : Math.max(8, w >> 3),
+      this.lowPower ? Math.max(48, Math.round(h / 6)) : Math.max(8, h >> 3),
+      {
+        ...rtOpts,
+        depthBuffer: false,
+      }
+    );
 
     if (!this.lowPower) {
       this.blur4RT = new THREE.WebGLRenderTarget(Math.max(8, w >> 4), Math.max(8, h >> 4), {
@@ -887,18 +899,17 @@ export class FrostedGlassRenderer {
       this.rafId = requestAnimationFrame(tick);
       if (this.paused || !this.renderer) return;
 
-      const idleMobile =
-        this.lowPower &&
+      const dt = Math.min((now - this.lastTime) * 0.001, 0.05);
+      this.lastTime = now;
+
+      const idleUltraCompact =
+        this.ultraCompact &&
         this.handController.isIdle() &&
         this.activeWaterWaveCount === 0 &&
         this.contacts.length === 0;
-      if (idleMobile) {
-        const minGap = this.ultraCompact ? 50 : 35;
-        if (now - this.lastRenderMs < minGap) return;
+      if (idleUltraCompact && now - this.lastRenderMs < 34) {
+        return;
       }
-
-      const dt = Math.min((now - this.lastTime) * 0.001, 0.05);
-      this.lastTime = now;
       this.lastRenderMs = now;
       if (dt <= 0) return;
 

@@ -112,10 +112,10 @@ const DEG = Math.PI / 180;
 const LIMITS = {
   forearm:  { minX: -18 * DEG, maxX: 18 * DEG, minY: -36 * DEG, maxY: -10 * DEG, minZ: -16 * DEG, maxZ: 16 * DEG },
   wrist:    { minX: -32 * DEG, maxX:  4 * DEG, minY: -16 * DEG, maxY:  16 * DEG, minZ: -16 * DEG, maxZ: 16 * DEG },
-  mcp:      { minX:  -6 * DEG, maxX: 78 * DEG, minY:  -8 * DEG, maxY:   8 * DEG, minZ: -10 * DEG, maxZ: 10 * DEG },
+  mcp:      { minX:  -6 * DEG, maxX: 78 * DEG, minY:  -8 * DEG, maxY:   8 * DEG, minZ: -18 * DEG, maxZ: 18 * DEG },
   pip:      { minX:   0 * DEG, maxX: 96 * DEG, minY:  -5 * DEG, maxY:   5 * DEG, minZ:  -5 * DEG, maxZ:  5 * DEG },
   dip:      { minX:   0 * DEG, maxX: 68 * DEG, minY:  -4 * DEG, maxY:   4 * DEG, minZ:  -4 * DEG, maxZ:  4 * DEG },
-  thumbCmc: { minX: -26 * DEG, maxX: 20 * DEG, minY:   5 * DEG, maxY:  40 * DEG, minZ:  18 * DEG, maxZ: 52 * DEG },
+  thumbCmc: { minX: -24 * DEG, maxX: 20 * DEG, minY:   0 * DEG, maxY:  36 * DEG, minZ: -24 * DEG, maxZ: 24 * DEG },
   thumbIp:  { minX:   0 * DEG, maxX: 55 * DEG, minY:  -6 * DEG, maxY:   6 * DEG, minZ:  -6 * DEG, maxZ:  6 * DEG },
 };
 
@@ -145,6 +145,7 @@ export class HandController {
   private currentHandScale = 1.48;
 
   // Lighting
+  private keyLight: THREE.DirectionalLight;
   private rimRuby: THREE.DirectionalLight;
   private contactLight: THREE.PointLight;
 
@@ -156,9 +157,9 @@ export class HandController {
   private debugMode = false;
 
   // Ray-locked SmoothDamp channels for fingertip pad (zero overshoot)
-  private tipPxXSmooth = new SmoothDamp1D((window.innerWidth || 1440) * 0.62, 0.046);
-  private tipPxYSmooth = new SmoothDamp1D((window.innerHeight || 900) * 0.52, 0.046);
-  private tipZSmooth = new SmoothDamp1D(-0.78, 0.052);
+  private tipPxXSmooth = new SmoothDamp1D((window.innerWidth || 1440) * 0.62, 0.048);
+  private tipPxYSmooth = new SmoothDamp1D((window.innerHeight || 900) * 0.52, 0.048);
+  private tipZSmooth = new SmoothDamp1D(-0.66, 0.068);
 
   // Smooth cursor velocity for organic follow-through wrist/forearm lag
   private velXSmooth = new SmoothDamp1D(0, 0.09);
@@ -167,7 +168,7 @@ export class HandController {
   private rawVelY = 0;
 
   // SmoothDamp channels for sculptural joint angles (blend seamlessly between open rest & precision contact)
-  private openHandSmooth = new SmoothDamp1D(1.0, 0.088);
+  private openHandSmooth = new SmoothDamp1D(1.0, 0.115);
   private forearmPitchSmooth = new SmoothDamp1D(0, 0.095);
   private forearmPronSmooth = new SmoothDamp1D(-16 * DEG, 0.095);
   private wristPitchSmooth = new SmoothDamp1D(-8 * DEG, 0.072);
@@ -228,8 +229,8 @@ export class HandController {
   private contactUV = new THREE.Vector2(0.62, 0.5);
   private contactStrength = 0;
   private highIntensity = 0;
-  private tipWorldZ = -0.78;
-  private maxOtherFingerZ = -0.72;
+  private tipWorldZ = -0.66;
+  private maxOtherFingerZ = -0.60;
   private jointViolations = 0;
 
   // Raycaster & math temporaries
@@ -248,8 +249,8 @@ export class HandController {
   private tmpProjA = new THREE.Vector3();
   private tmpProjB = new THREE.Vector3();
 
-  private readonly REST_Z = -0.78;
-  private readonly HOVER_Z = -0.54;
+  private readonly REST_Z = -0.66;
+  private readonly HOVER_Z = -0.42;
   private readonly CONTACT_Z = -0.0005;
   private readonly OTHER_FINGER_SAFETY_Z = -0.155;
 
@@ -266,31 +267,43 @@ export class HandController {
     this.camera.position.set(0, 0, 3.45);
     this.camera.lookAt(0, 0, 0);
 
-    // Sculptural obsidian studio lighting (deep contrast + crisp white edge rim)
-    const ambient = new THREE.AmbientLight(0x1c1e24, 0.46);
-    this.scene.add(ambient);
+    // Monochrome Leica-studio chiaroscuro lighting: soft hemisphere fill + shadow-casting key light
+    const hemiLight = new THREE.HemisphereLight(0xdce2ec, 0x161a24, 0.52);
+    this.scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xf6f6f8, 2.45);
-    keyLight.position.set(-1.8, 2.2, 1.9);
-    this.scene.add(keyLight);
+    this.keyLight = new THREE.DirectionalLight(0xfafbfd, 2.15);
+    this.keyLight.position.set(-2.4, 2.0, 1.5);
+    this.keyLight.target = this.armAnchorGroup;
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(512, 512);
+    this.keyLight.shadow.camera.near = 0.5;
+    this.keyLight.shadow.camera.far = 8.0;
+    this.keyLight.shadow.camera.left = -1.8;
+    this.keyLight.shadow.camera.right = 1.8;
+    this.keyLight.shadow.camera.top = 1.8;
+    this.keyLight.shadow.camera.bottom = -1.8;
+    this.keyLight.shadow.bias = -0.0008;
+    this.keyLight.shadow.normalBias = 0.018;
+    this.keyLight.shadow.radius = 4;
+    this.scene.add(this.keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0x9ea4ae, 0.68);
-    fillLight.position.set(2.2, -0.4, 1.2);
+    const fillLight = new THREE.DirectionalLight(0x94a2b8, 0.50);
+    fillLight.position.set(2.8, -0.7, 0.85);
     this.scene.add(fillLight);
 
-    const rimWhite = new THREE.DirectionalLight(0xffffff, 3.25);
-    rimWhite.position.set(1.5, 1.0, -1.8);
+    const rimWhite = new THREE.DirectionalLight(0xffffff, 1.75);
+    rimWhite.position.set(1.75, 1.15, -2.1);
     this.scene.add(rimWhite);
 
-    const rimCoolBack = new THREE.DirectionalLight(0xd8dde8, 1.85);
-    rimCoolBack.position.set(-1.8, -0.8, -1.6);
+    const rimCoolBack = new THREE.DirectionalLight(0xb4c0d4, 0.62);
+    rimCoolBack.position.set(-2.1, -0.6, -1.9);
     this.scene.add(rimCoolBack);
 
     this.rimRuby = new THREE.DirectionalLight(0x7a121b, 0.0);
     this.rimRuby.position.set(1.5, -1.0, -1.4);
     this.scene.add(this.rimRuby);
 
-    this.contactLight = new THREE.PointLight(0xfaf8f6, 0.08, 1.15, 1.85);
+    this.contactLight = new THREE.PointLight(0xf6f7f9, 0.02, 0.85, 2.0);
     this.contactLight.position.set(0, 0, 0.25);
     this.scene.add(this.contactLight);
 
@@ -302,9 +315,10 @@ export class HandController {
   private computeHandScale(width: number, height: number): number {
     const aspect = width / Math.max(1, height);
     if (width <= 320) return 0.78;
-    if (width < 480) return 0.90;
-    if (width < 768) return 1.04;
-    if (width < 1140 || aspect < 0.85) return 1.18;
+    if (width < 360) return 0.88;
+    if (width < 480) return 0.98;
+    if (width < 768) return 1.08;
+    if (width < 1140 || aspect < 0.85) return 1.20;
     if (width < 1600) return 1.48;
     return 1.62;
   }
@@ -420,34 +434,35 @@ export class HandController {
 
   private loadHandModel(): void {
     this.skinTextures = createSkinTextures(this.lowPower);
+    const normalScaleVec = new THREE.Vector2(0.18, 0.18);
 
     const skinMaterial = this.lowPower
       ? new THREE.MeshStandardMaterial({
-          color: new THREE.Color('#f1ede7'),
+          color: new THREE.Color('#eeecea'),
           map: this.skinTextures.albedoMap,
-          bumpMap: this.skinTextures.bumpMap,
-          bumpScale: 0.01,
-          roughnessMap: this.skinTextures.roughnessMap,
-          roughness: 0.86,
-          metalness: 0.0,
-          emissive: new THREE.Color('#18161a'),
-          emissiveIntensity: 0.065,
-        })
-      : new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color('#f1ede7'),
-          map: this.skinTextures.albedoMap,
-          bumpMap: this.skinTextures.bumpMap,
-          bumpScale: 0.011,
+          normalMap: this.skinTextures.normalMap,
+          normalScale: normalScaleVec,
           roughnessMap: this.skinTextures.roughnessMap,
           roughness: 1.0,
           metalness: 0.0,
-          emissive: new THREE.Color('#18161a'),
-          emissiveIntensity: 0.055,
-          sheen: 0.58,
-          sheenRoughness: 0.48,
-          sheenColor: new THREE.Color('#f7f2ec'),
-          clearcoat: 0.14,
-          clearcoatRoughness: 0.42,
+          emissive: new THREE.Color('#14161c'),
+          emissiveIntensity: 0.03,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#eeecea'),
+          map: this.skinTextures.albedoMap,
+          normalMap: this.skinTextures.normalMap,
+          normalScale: normalScaleVec,
+          roughnessMap: this.skinTextures.roughnessMap,
+          roughness: 1.0,
+          metalness: 0.0,
+          emissive: new THREE.Color('#14161c'),
+          emissiveIntensity: 0.03,
+          sheen: 0.40,
+          sheenRoughness: 0.58,
+          sheenColor: new THREE.Color('#f4f4f6'),
+          clearcoat: 0.04,
+          clearcoatRoughness: 0.52,
         });
 
     const loader = new GLTFLoader();
@@ -461,18 +476,20 @@ export class HandController {
           if ((obj as THREE.Mesh).isMesh) {
             const mesh = obj as THREE.Mesh;
             mesh.material = skinMaterial;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
             mesh.frustumCulled = false;
           }
         });
 
         this.detectRigHierarchy(root);
 
-        // Verified natural depth-emerging orientation: palm faces glass, forearm/shoulder recede into -Z darkness
+        // Verified natural depth-emerging orientation: slight pitch/yaw shows all 5 fingers fanned toward glass
         const qBase = new THREE.Quaternion().setFromEuler(
           new THREE.Euler(-Math.PI / 2, 0, Math.PI, 'ZXY')
         );
         const qView = new THREE.Quaternion().setFromEuler(
-          new THREE.Euler(18 * DEG, -18 * DEG, 18 * DEG, 'YXZ')
+          new THREE.Euler(14 * DEG, -11 * DEG, 14 * DEG, 'YXZ')
         );
         root.quaternion.copy(qView).multiply(qBase);
 
@@ -726,12 +743,6 @@ export class HandController {
     this.touchVelY = 0;
     this.cursorPxX = clientX;
     this.cursorPxY = clientY;
-    // Pre-advance 70% behind glass on big jumps so arrival feels silky (~45ms) without hard teleport pop
-    const dist = Math.hypot(clientX - this.tipPxXSmooth.value, clientY - this.tipPxYSmooth.value);
-    if (dist > 120) {
-      this.tipPxXSmooth.value = THREE.MathUtils.lerp(this.tipPxXSmooth.value, clientX, 0.7);
-      this.tipPxYSmooth.value = THREE.MathUtils.lerp(this.tipPxYSmooth.value, clientY, 0.7);
-    }
     this.setState('approach');
   }
 
@@ -740,10 +751,11 @@ export class HandController {
     const dy = clientY - this.prevTouchPxY;
     this.prevTouchPxY = clientY;
     this.touchVelY = THREE.MathUtils.clamp(this.touchVelY * 0.78 + dy * 0.22, -40, 40);
-    this.touchPxX = clientX;
-    this.touchPxY = clientY;
-    this.cursorPxX = clientX;
-    this.cursorPxY = clientY;
+    // Gentle digitizer low-pass filtering removes raw touch jitter while keeping tight pad adhesion
+    this.touchPxX = THREE.MathUtils.lerp(this.touchPxX, clientX, 0.72);
+    this.touchPxY = THREE.MathUtils.lerp(this.touchPxY, clientY, 0.72);
+    this.cursorPxX = this.touchPxX;
+    this.cursorPxY = this.touchPxY;
     if (this.state !== 'approach' || this.stateTimer >= 0.055) {
       this.setState('contact');
     }
@@ -817,45 +829,48 @@ export class HandController {
     this.setBoneEuler(this.rig.wrist, wristPitch, wristYaw, wristRoll);
 
     // 2. Index finger (smoothly transitions from open relaxed rest to extended pointing pad + pad compression)
+    // Note: verified GLB Z-axis splay signs: -Z = radial abduction (toward thumb/index edge), +Z = ulnar (toward pinky)
     if (this.rig.index.length >= 4) {
       const mcp = THREE.MathUtils.clamp(indexMcp, -6 * DEG, 78 * DEG);
       const pip = THREE.MathUtils.clamp(indexPip, 0, 96 * DEG);
       const dip = THREE.MathUtils.clamp(0.66 * pip, 0, 68 * DEG);
-      const idxBase = THREE.MathUtils.lerp(6 * DEG, 3 * DEG, openAmount);
-      const idxSplay = THREE.MathUtils.lerp(0.025, 0.068, openAmount);
+      const idxBase = THREE.MathUtils.lerp(5 * DEG, 2 * DEG, openAmount);
+      const idxSplay = THREE.MathUtils.lerp(-6.5 * DEG, -10.5 * DEG, openAmount);
       const curls = [idxBase, mcp, pip, dip];
       for (let i = 0; i < this.rig.index.length; i++) {
-        this.setBoneEuler(this.rig.index[i], curls[i] ?? 0, 0, i === 0 ? idxSplay : 0);
+        const zRot = i === 0 ? idxSplay * 0.25 : i === 1 ? idxSplay : 0;
+        this.setBoneEuler(this.rig.index[i], curls[i] ?? 0, 0, zRot);
       }
       const distal = this.rig.index[this.rig.index.length - 1].bone;
       distal.scale.set(1 + 0.08 * padCompress, 1.0, 1 - 0.1 * padCompress);
     }
 
-    // 3. Staggered middle / ring / pinky curls (open splayed ~65% at rest -> cleanly curled during contact)
+    // 3. Staggered middle / ring / pinky curls + true MCP knuckle abduction splay (never mashed into a clump)
     const applyCurledDigit = (chain: BoneRigEntry[], curlAmt: number, splayZ: number, tendon: number) => {
-      const mcp = THREE.MathUtils.clamp(curlAmt * 48 * DEG + tendon, 0, 74 * DEG);
-      const pip = THREE.MathUtils.clamp(curlAmt * 70 * DEG, 0, 96 * DEG);
+      const mcp = THREE.MathUtils.clamp(curlAmt * 46 * DEG + tendon, 0, 74 * DEG);
+      const pip = THREE.MathUtils.clamp(curlAmt * 68 * DEG, 0, 96 * DEG);
       const dip = THREE.MathUtils.clamp(0.66 * pip, 0, 68 * DEG);
       const curls = [2 * DEG, mcp, pip, dip];
       for (let i = 0; i < chain.length; i++) {
-        this.setBoneEuler(chain[i], curls[i] ?? 0, 0, i === 0 ? splayZ : 0);
+        const zRot = i === 0 ? splayZ * 0.25 : i === 1 ? splayZ : 0;
+        this.setBoneEuler(chain[i], curls[i] ?? 0, 0, zRot);
       }
     };
 
-    const midSplay = THREE.MathUtils.lerp(-0.02, 0.012, openAmount);
-    const ringSplay = THREE.MathUtils.lerp(-0.04, -0.058, openAmount);
-    const pinkySplay = THREE.MathUtils.lerp(-0.06, -0.115, openAmount);
+    const midSplay = THREE.MathUtils.lerp(1.0 * DEG, -0.5 * DEG, openAmount);
+    const ringSplay = THREE.MathUtils.lerp(7.5 * DEG, 8.5 * DEG, openAmount);
+    const pinkySplay = THREE.MathUtils.lerp(13.0 * DEG, 15.5 * DEG, openAmount);
 
     applyCurledDigit(this.rig.middle, middleCurl, midSplay, tendonMicro);
     applyCurledDigit(this.rig.ring, ringCurl, ringSplay, -tendonMicro * 0.8);
     applyCurledDigit(this.rig.pinky, pinkyCurl, pinkySplay, tendonMicro * 0.6);
 
-    // 4. Thumb: relaxed outward when open ghostly hand -> neatly side-tucked behind index when interacting
+    // 4. Thumb: abducts cleanly outward (-Z) with V-gap when open -> rests neatly beside palm during contact
     if (this.rig.thumb.length >= 3) {
-      const oppX = THREE.MathUtils.lerp(-8 * DEG, -20 * DEG, thumbOpp);
-      const oppY = THREE.MathUtils.lerp(12 * DEG, 28 * DEG, thumbOpp);
-      const oppZ = THREE.MathUtils.lerp(22 * DEG, 44 * DEG, thumbOpp);
-      const ip = THREE.MathUtils.lerp(14 * DEG, 34 * DEG, thumbOpp);
+      const oppX = THREE.MathUtils.lerp(-6 * DEG, -15 * DEG, thumbOpp);
+      const oppY = THREE.MathUtils.lerp(8 * DEG, 20 * DEG, thumbOpp);
+      const oppZ = THREE.MathUtils.lerp(-14 * DEG, 7 * DEG, thumbOpp);
+      const ip = THREE.MathUtils.lerp(10 * DEG, 26 * DEG, thumbOpp);
       this.setBoneEuler(this.rig.thumb[0], oppX, oppY, oppZ);
       this.setBoneEuler(this.rig.thumb[1], ip * 0.9, 0, 0);
       this.setBoneEuler(this.rig.thumb[2], ip * 0.66, 0, 0);
@@ -909,26 +924,28 @@ export class HandController {
     let goalPxX = this.cursorPxX;
     let goalPxY = this.cursorPxY;
     let goalZ = this.REST_Z;
-    let tipSmoothTime = 0.044;
+    let tipSmoothTime = 0.048;
+    let zSmoothTime = 0.068;
     let padCompressGoal = 0;
 
-    // Sculptural pose goals (default = relaxed ~65% open ghostly presence behind water glass)
+    // Sculptural pose goals (default = relaxed open fanned hand behind dark frosted glass)
     let openHandGoal = 1.0;
     let forearmPitchGoal = 0 * DEG;
     let forearmPronGoal = -15 * DEG;
     let wristPitchGoal = -8 * DEG;
     let wristYawGoal = 0 * DEG;
     let wristRollGoal = 0 * DEG;
-    let indexMcpGoal = 14 * DEG;
-    let indexPipGoal = 18 * DEG;
-    let otherCurlBaseGoal = 0.28; // ~65% open relaxed spread at rest/hover
-    let thumbOppGoal = 0.16;
+    let indexMcpGoal = 10 * DEG;
+    let indexPipGoal = 14 * DEG;
+    let otherCurlBaseGoal = 0.22; // gently open arched fingers with distinct depth separation
+    let thumbOppGoal = 0.08;
 
     if (this.reducedMotion) {
       this.state = 'idle';
       goalPxX = this.viewportW * 0.62;
       goalPxY = this.viewportH * 0.52;
       goalZ = this.REST_Z;
+      zSmoothTime = 0.105;
     } else if (this.tapActive) {
       // ANIMATION 1: Morph smoothly from open hover -> tucked pointing finger -> pixel-exact tap -> unfurl
       openHandGoal = 0.0;
@@ -937,26 +954,27 @@ export class HandController {
       goalPxX = this.tapPxX;
       goalPxY = this.tapPxY;
       tipSmoothTime = 0.014;
+      zSmoothTime = 0.018;
 
       if (this.tapElapsed < 0.052) {
         this.setState('approach');
         const t = easeOutCubic(this.tapElapsed / 0.052);
-        goalZ = THREE.MathUtils.lerp(this.HOVER_Z, -0.32, t);
+        goalZ = THREE.MathUtils.lerp(this.HOVER_Z, -0.26, t);
         wristPitchGoal = THREE.MathUtils.lerp(-14 * DEG, -20 * DEG, t);
         indexPipGoal = THREE.MathUtils.lerp(14 * DEG, 20 * DEG, t);
         indexMcpGoal = 34 * DEG;
-        otherCurlBaseGoal = THREE.MathUtils.lerp(0.62, 1.12, t);
-        thumbOppGoal = THREE.MathUtils.lerp(0.35, 0.72, t);
+        otherCurlBaseGoal = THREE.MathUtils.lerp(0.55, 0.84, t);
+        thumbOppGoal = THREE.MathUtils.lerp(0.32, 0.72, t);
       } else if (this.tapElapsed < 0.132) {
         this.setState('approach');
         const t = easeInCubic((this.tapElapsed - 0.052) / 0.080);
-        goalZ = THREE.MathUtils.lerp(-0.32, this.CONTACT_Z, t);
+        goalZ = THREE.MathUtils.lerp(-0.26, this.CONTACT_Z, t);
         forearmPitchGoal = THREE.MathUtils.lerp(0, 2.5 * DEG, t);
         wristPitchGoal = THREE.MathUtils.lerp(-20 * DEG, -10 * DEG, t);
         indexPipGoal = THREE.MathUtils.lerp(20 * DEG, 8 * DEG, t);
         indexMcpGoal = THREE.MathUtils.lerp(34 * DEG, 40 * DEG, t);
-        otherCurlBaseGoal = THREE.MathUtils.lerp(1.12, 1.24, t);
-        thumbOppGoal = THREE.MathUtils.lerp(0.72, 0.88, t);
+        otherCurlBaseGoal = THREE.MathUtils.lerp(0.84, 0.90, t);
+        thumbOppGoal = THREE.MathUtils.lerp(0.72, 0.84, t);
       } else if (this.tapElapsed < 0.196) {
         this.setState('contact');
         goalZ = this.CONTACT_Z;
@@ -965,34 +983,35 @@ export class HandController {
         wristPitchGoal = -10 * DEG;
         indexPipGoal = 8 * DEG;
         indexMcpGoal = 40 * DEG;
-        otherCurlBaseGoal = 1.24;
-        thumbOppGoal = 0.88;
+        otherCurlBaseGoal = 0.90;
+        thumbOppGoal = 0.84;
       } else if (this.tapElapsed < 0.305) {
         this.setState('lift');
         const t = easeOutCubic((this.tapElapsed - 0.196) / 0.109);
         goalZ = THREE.MathUtils.lerp(this.CONTACT_Z, this.HOVER_Z, t);
-        openHandGoal = t * 0.8;
+        openHandGoal = t * 0.85;
         forearmPitchGoal = THREE.MathUtils.lerp(2.5 * DEG, 0, t);
         wristPitchGoal = THREE.MathUtils.lerp(-10 * DEG, -8 * DEG, t);
-        indexPipGoal = THREE.MathUtils.lerp(8 * DEG, 18 * DEG, t);
-        indexMcpGoal = THREE.MathUtils.lerp(40 * DEG, 14 * DEG, t);
-        otherCurlBaseGoal = THREE.MathUtils.lerp(1.24, 0.28, t);
-        thumbOppGoal = THREE.MathUtils.lerp(0.88, 0.16, t);
+        indexPipGoal = THREE.MathUtils.lerp(8 * DEG, 14 * DEG, t);
+        indexMcpGoal = THREE.MathUtils.lerp(40 * DEG, 10 * DEG, t);
+        otherCurlBaseGoal = THREE.MathUtils.lerp(0.90, 0.22, t);
+        thumbOppGoal = THREE.MathUtils.lerp(0.84, 0.08, t);
       } else {
         this.tapActive = false;
         this.setState('return');
         goalZ = this.HOVER_Z;
       }
     } else if (this.touchActive) {
-      // Silky mobile tip-to-tip tracking: curls non-index digits cleanly while adhering within <= 2.5px
+      // Silky mobile tip-to-tip tracking: curls non-index digits cleanly while gliding smoothly without snaps
       openHandGoal = 0.0;
       forearmPronGoal = -20 * DEG;
       this.touchVelY *= Math.pow(0.08, safeDt);
       goalPxX = this.touchPxX;
       goalPxY = this.touchPxY;
-      tipSmoothTime = 0.016;
-      if (this.state === 'approach' && this.stateTimer < 0.065) {
-        goalZ = THREE.MathUtils.lerp(this.HOVER_Z, this.CONTACT_Z, easeOutCubic(this.stateTimer / 0.065));
+      tipSmoothTime = this.state === 'approach' ? 0.048 : 0.030;
+      zSmoothTime = this.state === 'approach' ? 0.068 : 0.045;
+      if (this.state === 'approach' && this.stateTimer < 0.085) {
+        goalZ = THREE.MathUtils.lerp(this.HOVER_Z, this.CONTACT_Z, easeOutCubic(this.stateTimer / 0.085));
       } else {
         this.setState('contact');
         goalZ = this.CONTACT_Z;
@@ -1002,8 +1021,8 @@ export class HandController {
       wristPitchGoal = THREE.MathUtils.lerp(-15 * DEG, -15 * DEG + dragNorm * 9 * DEG, Math.abs(dragNorm));
       indexPipGoal = THREE.MathUtils.clamp(12 * DEG + dragNorm * 10 * DEG, 5 * DEG, 26 * DEG);
       indexMcpGoal = THREE.MathUtils.clamp(36 * DEG + dragNorm * 7 * DEG, 28 * DEG, 44 * DEG);
-      otherCurlBaseGoal = 1.24;
-      thumbOppGoal = 0.88;
+      otherCurlBaseGoal = 0.88;
+      thumbOppGoal = 0.82;
     } else if (this.scrollActive) {
       // SINGLE-GESTURE PROPORTIONAL SCROLL SWIPE:
       // 1 user scroll = 1 swipe (small scroll = short flick, large scroll = full-screen human sweep)
@@ -1011,6 +1030,7 @@ export class HandController {
       forearmPronGoal = -20 * DEG;
       this.scrollPhaseTimer += safeDt;
       tipSmoothTime = 0.022;
+      zSmoothTime = 0.028;
 
       const mag = this.scrollTargetMag;
       const approachDur = THREE.MathUtils.lerp(0.055, 0.075, mag);
@@ -1029,8 +1049,8 @@ export class HandController {
         goalPxX = this.scrollAnchorPxX;
         goalPxY = THREE.MathUtils.lerp(this.scrollAnchorPxY, startY, e);
         goalZ = THREE.MathUtils.lerp(this.HOVER_Z, this.CONTACT_Z, easeInCubic(t));
-        otherCurlBaseGoal = 1.32;
-        thumbOppGoal = 0.92;
+        otherCurlBaseGoal = 0.90;
+        thumbOppGoal = 0.84;
         if (this.scrollDir === 1) {
           wristPitchGoal = THREE.MathUtils.lerp(-14 * DEG, -8 * DEG, armReachMix);
           indexPipGoal = 24 * DEG;
@@ -1052,8 +1072,8 @@ export class HandController {
         goalPxY = THREE.MathUtils.lerp(startY, endY, e);
         goalZ = this.CONTACT_Z;
         padCompressGoal = 1.0;
-        otherCurlBaseGoal = THREE.MathUtils.lerp(1.28, 1.40, mag);
-        thumbOppGoal = 0.96;
+        otherCurlBaseGoal = THREE.MathUtils.lerp(0.88, 0.96, mag);
+        thumbOppGoal = 0.86;
 
         if (this.scrollDir === 1) {
           forearmPitchGoal = THREE.MathUtils.lerp(1.5 + 6.0 * mag, -(1.5 + 6.5 * mag), e) * DEG;
@@ -1082,20 +1102,20 @@ export class HandController {
         const e = easeOutCubic(t);
         const hasPendingReverse = this.pendingReverse !== null;
         const flickPx = -this.scrollDir * THREE.MathUtils.lerp(12, 26, mag) * e;
-        const targetRetreatZ = hasPendingReverse ? -0.34 : this.HOVER_Z;
+        const targetRetreatZ = hasPendingReverse ? -0.32 : this.HOVER_Z;
         goalPxX = THREE.MathUtils.lerp(this.scrollAnchorPxX, this.cursorPxX, e * 0.4);
         goalPxY = endY + flickPx;
         goalZ = THREE.MathUtils.lerp(this.CONTACT_Z, targetRetreatZ, e);
         if (!hasPendingReverse) {
           openHandGoal = e;
-          otherCurlBaseGoal = THREE.MathUtils.lerp(1.38, 0.28, e);
-          thumbOppGoal = THREE.MathUtils.lerp(0.96, 0.16, e);
+          otherCurlBaseGoal = THREE.MathUtils.lerp(0.94, 0.22, e);
+          thumbOppGoal = THREE.MathUtils.lerp(0.86, 0.08, e);
         } else {
-          otherCurlBaseGoal = THREE.MathUtils.lerp(1.38, 1.24, e);
-          thumbOppGoal = 0.88;
+          otherCurlBaseGoal = THREE.MathUtils.lerp(0.94, 0.88, e);
+          thumbOppGoal = 0.82;
         }
-        indexPipGoal = 16 * DEG;
-        indexMcpGoal = hasPendingReverse ? 34 * DEG : THREE.MathUtils.lerp(34 * DEG, 14 * DEG, e);
+        indexPipGoal = 14 * DEG;
+        indexMcpGoal = hasPendingReverse ? 34 * DEG : THREE.MathUtils.lerp(34 * DEG, 10 * DEG, e);
 
         if (t >= 1) {
           const rev = this.pendingReverse;
@@ -1130,9 +1150,9 @@ export class HandController {
         const e = easeInOutCubic(t);
         goalPxX = this.scrollAnchorPxX;
         goalPxY = THREE.MathUtils.lerp(this.scrollPrevEndY, this.scrollStartY, e);
-        goalZ = THREE.MathUtils.lerp(-0.34, -0.18, Math.sin(e * Math.PI * 0.5));
-        otherCurlBaseGoal = 1.28;
-        thumbOppGoal = 0.90;
+        goalZ = THREE.MathUtils.lerp(-0.32, -0.18, Math.sin(e * Math.PI * 0.5));
+        otherCurlBaseGoal = 0.88;
+        thumbOppGoal = 0.82;
         if (this.scrollDir === 1) {
           wristPitchGoal = -10 * DEG;
           indexPipGoal = 24 * DEG;
@@ -1149,22 +1169,27 @@ export class HandController {
         }
       }
     } else if (this.state === 'lift') {
-      const t = Math.min(1, this.stateTimer / 0.16);
+      const t = Math.min(1, this.stateTimer / 0.22);
+      tipSmoothTime = 0.085;
+      zSmoothTime = 0.105;
       goalPxX = this.cursorPxX;
       goalPxY = this.cursorPxY;
       goalZ = THREE.MathUtils.lerp(this.CONTACT_Z, this.HOVER_Z, easeOutCubic(t));
       if (t >= 1) this.setState('return');
     } else if (this.state === 'return') {
+      tipSmoothTime = 0.085;
+      zSmoothTime = 0.105;
       goalPxX = this.cursorPxX;
       goalPxY = this.cursorPxY;
       goalZ = this.HOVER_Z;
-      if (this.stateTimer > 0.18) {
+      if (this.stateTimer > 0.22) {
         this.setState(elapsed - this.lastPointerMoveAt < 3.0 ? 'hover' : 'idle');
       }
     } else if (this.state === 'hover') {
       goalPxX = this.cursorPxX;
       goalPxY = this.cursorPxY;
       goalZ = this.HOVER_Z;
+      zSmoothTime = 0.068;
       if (elapsed - this.jumpStartTime < 0.35 && this.jumpDistancePx > 140) {
         tipSmoothTime = 0.056;
       }
@@ -1177,11 +1202,12 @@ export class HandController {
       goalPxY = this.viewportH * 0.54;
       goalZ = this.REST_Z;
       openHandGoal = 1.0;
-      indexMcpGoal = 12 * DEG;
-      indexPipGoal = 16 * DEG;
-      otherCurlBaseGoal = 0.24;
-      thumbOppGoal = 0.14;
-      tipSmoothTime = 0.098;
+      indexMcpGoal = 10 * DEG;
+      indexPipGoal = 14 * DEG;
+      otherCurlBaseGoal = 0.22;
+      thumbOppGoal = 0.08;
+      tipSmoothTime = 0.11;
+      zSmoothTime = 0.105;
     }
 
     // Subtle organic breathing & physiological micro-tremor (zeroed during precision touch/contact)
@@ -1205,7 +1231,7 @@ export class HandController {
 
     const smoothPxX = this.tipPxXSmooth.step(safeDt, tipSmoothTime);
     const smoothPxY = this.tipPxYSmooth.step(safeDt, tipSmoothTime);
-    const smoothZ = this.tipZSmooth.step(safeDt, tipSmoothTime);
+    const smoothZ = this.tipZSmooth.step(safeDt, zSmoothTime);
 
     const desiredPadWorld = this.pixelToGlassWorld(smoothPxX, smoothPxY, smoothZ, this.tmpRayHit);
 
@@ -1236,15 +1262,15 @@ export class HandController {
 
     this.indexMcpSmooth.target = indexMcpGoal;
     this.indexPipSmooth.target = indexPipGoal;
-    this.middleCurlSmooth.target = otherCurlBaseGoal * 1.0;
-    this.ringCurlSmooth.target = otherCurlBaseGoal * (openHandGoal > 0.5 ? 1.15 : 1.17);
-    this.pinkyCurlSmooth.target = otherCurlBaseGoal * (openHandGoal > 0.5 ? 1.30 : 1.32);
+    this.middleCurlSmooth.target = otherCurlBaseGoal * (openHandGoal > 0.5 ? 1.0 : 0.92);
+    this.ringCurlSmooth.target = otherCurlBaseGoal * (openHandGoal > 0.5 ? 1.32 : 1.12);
+    this.pinkyCurlSmooth.target = otherCurlBaseGoal * (openHandGoal > 0.5 ? 1.65 : 1.32);
     this.thumbOppSmooth.target = thumbOppGoal;
     this.openHandSmooth.target = openHandGoal;
     this.contactCompression.target = padCompressGoal;
 
-    const wristTime = this.touchActive ? 0.056 : undefined;
-    const elbowTime = this.touchActive ? 0.092 : undefined;
+    const wristTime = this.touchActive ? 0.076 : undefined;
+    const elbowTime = this.touchActive ? 0.112 : undefined;
     const fPitch = this.forearmPitchSmooth.step(safeDt, elbowTime);
     const fPron = this.forearmPronSmooth.step(safeDt, elbowTime);
     const wPitch = this.wristPitchSmooth.step(safeDt, wristTime);
@@ -1363,9 +1389,14 @@ export class HandController {
           : THREE.MathUtils.clamp(Math.abs(this.scrollVelocity) / 26, 0, 1);
     this.highIntensity = THREE.MathUtils.clamp(this.contactStrength * strongTrigger, 0, 1);
 
-    this.rimRuby.intensity = this.highIntensity * 0.85;
+    this.keyLight.position.set(
+      this.armAnchorGroup.position.x - 2.4,
+      this.armAnchorGroup.position.y + 2.0,
+      this.armAnchorGroup.position.z + 1.5
+    );
+    this.rimRuby.intensity = this.highIntensity * 0.45;
     this.contactLight.position.set(this.tmpTipWorld.x, this.tmpTipWorld.y, 0.24);
-    this.contactLight.intensity = 0.08 + this.contactStrength * 0.95;
+    this.contactLight.intensity = 0.02 + this.contactStrength * 0.24;
 
     const debug = this.buildDebugSnapshot(goalPxX, goalPxY, tipPx.x, tipPx.y, errorPx);
 
