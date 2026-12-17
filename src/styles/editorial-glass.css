@@ -656,19 +656,100 @@ body,
 }
 
 /* ==========================================================================
-   RESPONSIVE ADJUSTMENTS FOR OPTICAL GLASS CARDS
+   RESPONSIVE & MOBILE GPU OPTIMIZATIONS FOR OPTICAL GLASS CARDS
    ========================================================================== */
-@media (max-width: 1024px) {
+@media (max-width: 767px), (pointer: coarse) {
+  :root {
+    --glass-pane: linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.075) 0%,
+      rgba(11, 13, 18, 0.72) 38%,
+      rgba(7, 9, 13, 0.82) 100%
+    );
+  }
+
+  .topnav,
+  .mobile-dock {
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+    backdrop-filter: blur(12px) saturate(135%);
+  }
+
+  .ed-ledger-stat.glass-icon-card,
+  .ed-broadsheet-col.glass-icon-card,
+  .ed-edu-spread .ed-edu-row.glass-icon-card,
+  .ed-capability-row.glass-icon-card,
+  .ed-approach-sheet,
+  .ed-cap-tier,
+  .ed-elastic-stage,
+  .ed-arch-drafting,
+  .ed-plate,
+  .ed-web-card,
+  .ed-3d-item,
+  .ed-writing-feature,
+  .ed-testimonial-col,
+  .ed-chrono-row,
+  .ed-obsidian-window,
+  .ed-ambition-spread,
+  .darkroom-stage,
+  .branch-col,
+  .contra-stage,
+  .ed-entry-row,
+  .vault-consent-dossier,
+  .vault-identity-dossier,
+  .vault-unlock-dossier,
+  .vault-pending-dossier,
+  .ed-tool-marquee-wrap,
+  .studio-switch-bar,
+  .ed-cover-photo,
+  .site-footer,
+  .glass-toggle,
+  .nav-cta,
+  .btn-editorial,
+  .filter-pill,
+  .tool-logo-tile,
+  .studio-switch-btn,
+  .amb-step-btn,
+  .phil-btn,
+  .topic-chip,
+  .sketch-nav-btn,
+  .plate-live-link {
+    -webkit-backdrop-filter: blur(8px) saturate(125%);
+    backdrop-filter: blur(8px) saturate(125%);
+  }
+}
+
+@media (hover: none) {
+  .ed-web-card::before,
+  .ed-3d-item::before,
+  .ed-broadsheet-col.glass-icon-card::before,
+  .ed-ledger-stat.glass-icon-card::before,
+  .ed-plate::before {
+    display: none;
+  }
+}
+
+@media (max-width: 1140px) {
   .ed-broadsheet-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .ed-stats-rail.horizontal {
+  .ed-capability-row.glass-icon-card {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 8px;
+  }
+
+  .ed-capability-row.glass-icon-card .cap-stack {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 767px) {
+  .ed-edu-ledger.ed-edu-spread {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 539px) {
   .ed-broadsheet-strip,
   .ed-edu-ledger.ed-edu-spread,
   .ed-capability-row.glass-icon-card {
@@ -676,10 +757,23 @@ body,
   }
 
   .ed-broadsheet-col.glass-icon-card {
-    padding: 20px;
+    padding: 18px 16px;
   }
 
-  .ed-stats-rail.horizontal {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .ed-ledger-stat.glass-icon-card {
+    padding: 13px 12px;
+  }
+}
+
+@media (max-width: 359px) {
+  .ed-edu-spread .ed-edu-row.glass-icon-card {
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .glass-icon-badge {
+    width: 34px;
+    height: 34px;
   }
 }

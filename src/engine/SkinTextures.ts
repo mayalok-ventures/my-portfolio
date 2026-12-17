@@ -24,9 +24,14 @@ function mulberry32(seed: number): () => number {
  * - Bump: cellular pores, dermal micro-ridges, and subtle knuckle/skin creases
  * - Roughness: realistic skin micro-specularity variance (0.38 - 0.66)
  */
-export function createSkinTextures(): SkinTextureSet {
-  const size = 512;
+export function createSkinTextures(lowPower = false): SkinTextureSet {
+  const size = lowPower ? 256 : 512;
   const rand = mulberry32(20261215);
+  const blobCount = lowPower ? 40 : 95;
+  const grainCount = lowPower ? 600 : 2200;
+  const creaseCount = lowPower ? 32 : 64;
+  const poreCount = lowPower ? 1200 : 5200;
+  const roughSpotCount = lowPower ? 55 : 120;
 
   // 1. PALE SPECTRAL ALBEDO
   const albedoCanvas = document.createElement('canvas');
@@ -38,7 +43,7 @@ export function createSkinTextures(): SkinTextureSet {
   aCtx.fillRect(0, 0, size, size);
 
   // Subtle organic tonal variation (milky white & soft smoke-grey)
-  for (let i = 0; i < 95; i++) {
+  for (let i = 0; i < blobCount; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const r = 26 + rand() * 72;
@@ -80,7 +85,7 @@ export function createSkinTextures(): SkinTextureSet {
   }
 
   // Micro tonal grain + subtle skin pore shadows
-  for (let i = 0; i < 2200; i++) {
+  for (let i = 0; i < grainCount; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const rad = 0.5 + rand() * 1.15;
@@ -122,7 +127,7 @@ export function createSkinTextures(): SkinTextureSet {
   }
 
   // Sculpted knuckle / phalanx skin creases
-  for (let c = 0; c < 64; c++) {
+  for (let c = 0; c < creaseCount; c++) {
     const x = rand() * size;
     const y = rand() * size;
     const len = 24 + rand() * 52;
@@ -140,7 +145,7 @@ export function createSkinTextures(): SkinTextureSet {
     bCtx.stroke();
   }
 
-  for (let p = 0; p < 5200; p++) {
+  for (let p = 0; p < poreCount; p++) {
     const x = rand() * size;
     const y = rand() * size;
     const pr = 0.5 + rand() * 1.0;
@@ -164,7 +169,7 @@ export function createSkinTextures(): SkinTextureSet {
   rCtx.fillStyle = 'rgb(134, 134, 134)';
   rCtx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < roughSpotCount; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const r = 16 + rand() * 44;

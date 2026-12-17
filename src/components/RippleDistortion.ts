@@ -188,6 +188,9 @@ export function mountRippleDistortion(
     return () => {};
   }
 
+  const isTouchMobile =
+    window.innerWidth < 768 || window.matchMedia('(pointer: coarse)').matches;
+
   const cfg = {
     src: options.src,
     brushSize: options.brushSize ?? 150,
@@ -203,9 +206,9 @@ export function mountRippleDistortion(
     tintAmount: options.tintAmount ?? 0.14,
     highlightColor: options.highlightColor ?? '#f2ece1',
     grayscale: options.grayscale ?? true,
-    trigger: options.trigger ?? 'both',
+    trigger: isTouchMobile ? 'click' : (options.trigger ?? 'both'),
     clickStrength: options.clickStrength ?? 2,
-    quality: options.quality ?? 'medium',
+    quality: isTouchMobile ? 'low' : (options.quality ?? 'medium'),
     enabled: options.enabled ?? true,
   };
 
@@ -214,7 +217,7 @@ export function mountRippleDistortion(
     renderer = new Renderer({
       alpha: false,
       antialias: false,
-      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      dpr: isTouchMobile ? 1 : Math.min(window.devicePixelRatio || 1, 2),
     });
   } catch {
     return () => {};
@@ -326,6 +329,8 @@ export function mountRippleDistortion(
   let disposed = false;
   let imageReady = false;
   let visible = true;
+  let needsInitialRender = false;
+  let hasActiveWaves = false;
 
   const image = new window.Image();
   image.crossOrigin = 'anonymous';
@@ -338,8 +343,10 @@ export function mountRippleDistortion(
       image.naturalHeight || 1,
     ];
     imageReady = true;
+    needsInitialRender = true;
     canvas.style.opacity = '1';
     container.classList.add('is-ripple-ready');
+    wake();
   };
   image.src = cfg.src;
 
@@ -358,10 +365,12 @@ export function mountRippleDistortion(
     const fieldH = Math.max(2, Math.round(height * scale));
     displacementTarget.setSize(fieldW, fieldH);
     compositeUniforms.uTexel.value = [1 / fieldW, 1 / fieldH];
+    needsInitialRender = true;
   };
 
   const ro = new ResizeObserver(() => {
     resizePending = true;
+    wake();
   });
   ro.observe(container);
   resize();
@@ -375,6 +384,8 @@ export function mountRippleDistortion(
     wave.target = START_SCALE * Math.max(1, cfg.spread) * power;
     wave.size = Math.max(1, cfg.brushSize);
     wave.opacity = 1;
+    hasActiveWaves = true;
+    wake();
   };
 
   const localPoint = (clientX: number, clientY: number): [number, number] | null => {
@@ -416,22 +427,24 @@ export function mountRippleDistortion(
     setNewWave(point[0], point[1], Math.max(1, cfg.clickStrength));
   };
 
-  window.addEventListener('pointermove', onMove, { passive: true });
+  if (cfg.trigger !== 'click') {
+    window.addEventListener('pointermove', onMove, { passive: true });
+  }
   window.addEventListener('pointerdown', onDown, { passive: true });
 
   let raf = 0;
   let previousTime = 0;
 
   const loop = (now: number) => {
+    raf = 0;
     if (disposed || !visible || document.hidden) {
-      raf = 0;
+      previousTime = 0;
       return;
     }
     if (resizePending) {
       resizePending = false;
       resize();
     }
-    raf = requestAnimationFrame(loop);
 
     const delta = previousTime ? Math.min(0.05, (now - previousTime) / 1000) : 0;
     previousTime = now;
@@ -441,6 +454,7 @@ export function mountRippleDistortion(
       (-delta * LIFE_CONSTANT) / Math.max(0.15, cfg.fade)
     );
 
+    let activeCount = 0;
     for (let i = 0; i < MAX_WAVES; i += 1) {
       const wave = waves[i];
       if (wave.opacity <= 0) {
@@ -457,6 +471,7 @@ export function mountRippleDistortion(
         continue;
       }
 
+      activeCount++;
       const half = (wave.scale * wave.size) / 2;
       offsets[i * 2] = (wave.x / width) * 2 - 1;
       offsets[i * 2 + 1] = (wave.y / height) * 2 - 1;
@@ -465,22 +480,31 @@ export function mountRippleDistortion(
       opacities[i] = wave.opacity;
     }
 
-    geometry.attributes.iOffset.needsUpdate = true;
-    geometry.attributes.iScale.needsUpdate = true;
-    geometry.attributes.iOpacity.needsUpdate = true;
+    if (activeCount > 0 || hasActiveWaves || needsInitialRender) {
+      geometry.attributes.iOffset.needsUpdate = true;
+      geometry.attributes.iScale.needsUpdate = true;
+      geometry.attributes.iOpacity.needsUpdate = true;
+      if (imageReady) {
+        renderer.render({ scene: waveMesh, target: displacementTarget, clear: true });
+        renderer.render({ scene: compositeMesh });
+        needsInitialRender = false;
+      }
+    }
 
-    if (imageReady) {
-      renderer.render({ scene: waveMesh, target: displacementTarget, clear: true });
-      renderer.render({ scene: compositeMesh });
+    hasActiveWaves = activeCount > 0;
+    if (activeCount > 0 || resizePending) {
+      raf = requestAnimationFrame(loop);
+    } else {
+      previousTime = 0;
     }
   };
 
-  const wake = () => {
+  function wake() {
     if (!raf && !disposed && visible && !document.hidden) {
       previousTime = 0;
       raf = requestAnimationFrame(loop);
     }
-  };
+  }
 
   const io = new IntersectionObserver((entries) => {
     visible = entries.some((entry) => entry.isIntersecting);

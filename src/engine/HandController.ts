@@ -153,6 +153,7 @@ export class HandController {
   private stateTimer = 0;
   private reducedMotion = false;
   private lowPower = false;
+  private debugMode = false;
 
   // Ray-locked SmoothDamp channels for fingertip pad (zero overshoot)
   private tipPxXSmooth = new SmoothDamp1D((window.innerWidth || 1440) * 0.62, 0.046);
@@ -252,9 +253,12 @@ export class HandController {
   private readonly CONTACT_Z = -0.0005;
   private readonly OTHER_FINGER_SAFETY_Z = -0.155;
 
-  constructor(aspect: number) {
+  constructor(aspect: number, debugMode = false) {
+    this.debugMode = debugMode;
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.lowPower =
+      window.innerWidth < 768 ||
+      window.matchMedia('(pointer: coarse)').matches ||
       aspect < 1.0 ||
       (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4);
 
@@ -297,8 +301,10 @@ export class HandController {
 
   private computeHandScale(width: number, height: number): number {
     const aspect = width / Math.max(1, height);
-    if (width < 640) return 0.90;
-    if (width < 1024 || aspect < 0.85) return 1.16;
+    if (width <= 320) return 0.78;
+    if (width < 480) return 0.90;
+    if (width < 768) return 1.04;
+    if (width < 1140 || aspect < 0.85) return 1.18;
     if (width < 1600) return 1.48;
     return 1.62;
   }
@@ -413,24 +419,36 @@ export class HandController {
   }
 
   private loadHandModel(): void {
-    this.skinTextures = createSkinTextures();
+    this.skinTextures = createSkinTextures(this.lowPower);
 
-    const skinMaterial = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#f1ede7'),
-      map: this.skinTextures.albedoMap,
-      bumpMap: this.skinTextures.bumpMap,
-      bumpScale: 0.011,
-      roughnessMap: this.skinTextures.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.0,
-      emissive: new THREE.Color('#18161a'),
-      emissiveIntensity: 0.055,
-      sheen: 0.58,
-      sheenRoughness: 0.48,
-      sheenColor: new THREE.Color('#f7f2ec'),
-      clearcoat: 0.14,
-      clearcoatRoughness: 0.42,
-    });
+    const skinMaterial = this.lowPower
+      ? new THREE.MeshStandardMaterial({
+          color: new THREE.Color('#f1ede7'),
+          map: this.skinTextures.albedoMap,
+          bumpMap: this.skinTextures.bumpMap,
+          bumpScale: 0.01,
+          roughnessMap: this.skinTextures.roughnessMap,
+          roughness: 0.86,
+          metalness: 0.0,
+          emissive: new THREE.Color('#18161a'),
+          emissiveIntensity: 0.065,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#f1ede7'),
+          map: this.skinTextures.albedoMap,
+          bumpMap: this.skinTextures.bumpMap,
+          bumpScale: 0.011,
+          roughnessMap: this.skinTextures.roughnessMap,
+          roughness: 1.0,
+          metalness: 0.0,
+          emissive: new THREE.Color('#18161a'),
+          emissiveIntensity: 0.055,
+          sheen: 0.58,
+          sheenRoughness: 0.48,
+          sheenColor: new THREE.Color('#f7f2ec'),
+          clearcoat: 0.14,
+          clearcoatRoughness: 0.42,
+        });
 
     const loader = new GLTFLoader();
     loader.load(
@@ -486,6 +504,11 @@ export class HandController {
     this.viewportW = Math.max(1, width);
     this.viewportH = Math.max(1, height);
     const aspect = this.viewportW / this.viewportH;
+    this.lowPower =
+      this.viewportW < 768 ||
+      window.matchMedia('(pointer: coarse)').matches ||
+      aspect < 1.0 ||
+      (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4);
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.currentHandScale = this.computeHandScale(this.viewportW, this.viewportH);
@@ -1260,42 +1283,46 @@ export class HandController {
       );
 
       // Gentle depth-safety nudge ONLY during active close approach/contact (never fights open rest/hover!)
-      this.maxOtherFingerZ = this.measureMaxOtherFingerZ();
       const indexDistal = this.rig.index[this.rig.index.length - 1];
       if (indexDistal) {
         this.tmpTipWorld.copy(this.tmpPadLocal);
         indexDistal.bone.localToWorld(this.tmpTipWorld);
-        const relOtherZ = this.maxOtherFingerZ - this.tmpTipWorld.z;
-        const safetyZ = this.OTHER_FINGER_SAFETY_Z * Math.max(1, this.currentHandScale / 1.04);
-        if (goalZ > -0.22 && relOtherZ > safetyZ) {
-          const boost = Math.min(0.65, (relOtherZ - safetyZ) * 3.2);
-          this.applySculpturalPose(
-            fPitch,
-            fPron - boost * 0.42,
-            aimForearmSwing,
-            wPitch - boost * 0.32,
-            wYaw,
-            wRoll,
-            idxMcp + boost * 0.16,
-            idxPip,
-            midCurl + boost * 1.25,
-            ringCurl + boost * 1.25,
-            pinkyCurl + boost * 1.25,
-            Math.max(0.92, thumbOpp),
-            openAmt * 0.25,
-            tendonMicro,
-            padCompress
-          );
-          this.armAnchorGroup.updateMatrixWorld(true);
-          this.tmpTipWorld.copy(this.tmpPadLocal);
-          indexDistal.bone.localToWorld(this.tmpTipWorld);
+        if (goalZ > -0.22) {
+          this.maxOtherFingerZ = this.measureMaxOtherFingerZ();
+          const relOtherZ = this.maxOtherFingerZ - this.tmpTipWorld.z;
+          const safetyZ = this.OTHER_FINGER_SAFETY_Z * Math.max(1, this.currentHandScale / 1.04);
+          if (relOtherZ > safetyZ) {
+            const boost = Math.min(0.65, (relOtherZ - safetyZ) * 3.2);
+            this.applySculpturalPose(
+              fPitch,
+              fPron - boost * 0.42,
+              aimForearmSwing,
+              wPitch - boost * 0.32,
+              wYaw,
+              wRoll,
+              idxMcp + boost * 0.16,
+              idxPip,
+              midCurl + boost * 1.25,
+              ringCurl + boost * 1.25,
+              pinkyCurl + boost * 1.25,
+              Math.max(0.92, thumbOpp),
+              openAmt * 0.25,
+              tendonMicro,
+              padCompress
+            );
+            this.armAnchorGroup.updateMatrixWorld(true);
+            this.tmpTipWorld.copy(this.tmpPadLocal);
+            indexDistal.bone.localToWorld(this.tmpTipWorld);
+          }
         }
 
         // Exact world translation places index pad directly onto ray-locked desiredPadWorld
         this.armAnchorGroup.position.addScaledVector(desiredPadWorld, 1).sub(this.tmpTipWorld);
         this.armAnchorGroup.updateMatrixWorld(true);
-        this.maxOtherFingerZ = this.measureMaxOtherFingerZ();
-        this.jointViolations = this.countJointViolations();
+        if (this.debugMode) {
+          this.maxOtherFingerZ = this.measureMaxOtherFingerZ();
+          this.jointViolations = this.countJointViolations();
+        }
       }
     }
 
@@ -1355,6 +1382,15 @@ export class HandController {
     };
   }
 
+  public isIdle(): boolean {
+    return (
+      this.state === 'idle' &&
+      !this.tapActive &&
+      !this.touchActive &&
+      !this.scrollActive
+    );
+  }
+
   private buildDebugSnapshot(
     targetScreenX: number,
     targetScreenY: number,
@@ -1362,6 +1398,33 @@ export class HandController {
     tipScreenY: number,
     errorPx: number
   ): HandDebugSnapshot {
+    if (!this.debugMode) {
+      return {
+        state: this.state,
+        scrollDir: this.scrollActive ? this.scrollDir : 0,
+        strokeCount: this.scrollStrokeCount,
+        queueLength: this.pendingReverse ? 1 : 0,
+        lastStrokeSpanPx: Number(this.scrollLastSpanPx.toFixed(1)),
+        scrollMagnitude: Number(this.scrollTargetMag.toFixed(2)),
+        handScale: Number(this.currentHandScale.toFixed(2)),
+        targetScreenX: Number(targetScreenX.toFixed(1)),
+        targetScreenY: Number(targetScreenY.toFixed(1)),
+        tipScreenX: Number(tipScreenX.toFixed(1)),
+        tipScreenY: Number(tipScreenY.toFixed(1)),
+        errorPx: Number(errorPx.toFixed(2)),
+        tipWorldZ: Number(this.tipWorldZ.toFixed(4)),
+        maxOtherFingerZ: Number(this.maxOtherFingerZ.toFixed(4)),
+        elbowScreenX: 0,
+        elbowScreenY: 0,
+        shoulderScreenX: 0,
+        shoulderScreenY: 0,
+        shoulderWorldZ: -2.4,
+        wristScreenX: 0,
+        wristScreenY: 0,
+        jointViolations: 0,
+        segments: [],
+      };
+    }
     const getWorld = (entry: BoneRigEntry | null) => {
       if (!entry) return this.tmpBoneWorld.set(0, 0, 0);
       entry.bone.getWorldPosition(this.tmpBoneWorld);

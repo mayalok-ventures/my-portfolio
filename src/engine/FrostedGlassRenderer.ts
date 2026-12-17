@@ -310,8 +310,8 @@ export class FrostedGlassRenderer {
   private blur1RT!: THREE.WebGLRenderTarget;
   private blur2RT!: THREE.WebGLRenderTarget;
   private blur3RT!: THREE.WebGLRenderTarget;
-  private blur4RT!: THREE.WebGLRenderTarget;
-  private blurDeepRT!: THREE.WebGLRenderTarget;
+  private blur4RT: THREE.WebGLRenderTarget | null = null;
+  private blurDeepRT: THREE.WebGLRenderTarget | null = null;
   private waterFieldRT!: THREE.WebGLRenderTarget;
   private depthTexture!: THREE.DepthTexture;
 
@@ -360,6 +360,7 @@ export class FrostedGlassRenderer {
   private phase: PhaseId = 'person';
   private rafId = 0;
   private lastTime = performance.now();
+  private lastRenderMs = 0;
   private elapsed = 0;
   private fpsFrames = 0;
   private fpsTimer = 0;
@@ -367,17 +368,29 @@ export class FrostedGlassRenderer {
   private enabled = true;
   private paused = false;
   private lowPower = false;
+  private ultraCompact = false;
+  private activeWaterWaveCount = 0;
+  private waterFieldDirty = true;
+
+  private detectLowPower(w: number): boolean {
+    return (
+      w < 768 ||
+      window.matchMedia('(pointer: coarse)').matches ||
+      (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4)
+    );
+  }
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const aspect = Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight);
-    this.lowPower =
-      window.innerWidth < 768 ||
-      (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4);
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    const aspect = w / h;
+    this.ultraCompact = w <= 300;
+    this.lowPower = this.detectLowPower(w);
 
     this.debugEnabled = new URLSearchParams(window.location.search).get('debug') === 'hand';
-    this.handController = new HandController(aspect);
+    this.handController = new HandController(aspect, this.debugEnabled);
 
     try {
       this.renderer = new THREE.WebGLRenderer({
@@ -392,7 +405,7 @@ export class FrostedGlassRenderer {
       return;
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, this.lowPower ? 1.2 : 1.6);
+    const dpr = this.ultraCompact || this.lowPower ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.6);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -447,12 +460,15 @@ export class FrostedGlassRenderer {
     wave.target = 5.2 * power;
     wave.size = this.lowPower ? 105 : 145;
     wave.opacity = 1.0;
+    this.waterFieldDirty = true;
   }
 
   private updateWaterWaves(dt: number): void {
+    const hadActive = this.activeWaterWaveCount > 0;
     const growth = this.reducedMotion ? 0 : 1 - Math.exp(-dt * 1.15);
     const decay = this.reducedMotion ? 1 : Math.exp((-dt * WATER_LIFE_K) / 2.5);
 
+    let activeCount = 0;
     for (let i = 0; i < MAX_WATER_WAVES; i++) {
       const wave = this.waterWaves[i];
       if (wave.opacity <= 0) {
@@ -466,6 +482,7 @@ export class FrostedGlassRenderer {
         this.waterOpacities[i] = 0;
         continue;
       }
+      activeCount++;
       const half = (wave.scale * wave.size) * 0.5;
       this.waterOffsets[i * 2] = (wave.x / Math.max(1, this.viewW)) * 2 - 1;
       this.waterOffsets[i * 2 + 1] = (wave.y / Math.max(1, this.viewH)) * 2 - 1;
@@ -474,9 +491,13 @@ export class FrostedGlassRenderer {
       this.waterOpacities[i] = wave.opacity;
     }
 
-    this.waterOffsetAttr.needsUpdate = true;
-    this.waterScaleAttr.needsUpdate = true;
-    this.waterOpacityAttr.needsUpdate = true;
+    this.activeWaterWaveCount = activeCount;
+    if (activeCount > 0 || hadActive) {
+      this.waterOffsetAttr.needsUpdate = true;
+      this.waterScaleAttr.needsUpdate = true;
+      this.waterOpacityAttr.needsUpdate = true;
+      this.waterFieldDirty = true;
+    }
   }
 
   private initDebugOverlay(): void {
@@ -569,7 +590,7 @@ export class FrostedGlassRenderer {
     if (!this.renderer) return;
     const size = new THREE.Vector2();
     this.renderer.getDrawingBufferSize(size);
-    const scale = this.lowPower ? 0.75 : 1.0;
+    const scale = this.ultraCompact ? 0.5 : this.lowPower ? 0.62 : 1.0;
     const w = Math.max(64, Math.floor(size.x * scale));
     const h = Math.max(64, Math.floor(size.y * scale));
 
@@ -602,21 +623,29 @@ export class FrostedGlassRenderer {
       ...rtOpts,
       depthBuffer: false,
     });
-    this.blur4RT = new THREE.WebGLRenderTarget(Math.max(8, w >> 4), Math.max(8, h >> 4), {
-      ...rtOpts,
-      depthBuffer: false,
-    });
-    this.blurDeepRT = new THREE.WebGLRenderTarget(Math.max(8, w >> 4), Math.max(8, h >> 4), {
-      ...rtOpts,
-      depthBuffer: false,
-    });
 
-    const wfW = Math.max(96, Math.round(this.viewW * 0.30));
-    const wfH = Math.max(64, Math.round(this.viewH * 0.30));
+    if (!this.lowPower) {
+      this.blur4RT = new THREE.WebGLRenderTarget(Math.max(8, w >> 4), Math.max(8, h >> 4), {
+        ...rtOpts,
+        depthBuffer: false,
+      });
+      this.blurDeepRT = new THREE.WebGLRenderTarget(Math.max(8, w >> 4), Math.max(8, h >> 4), {
+        ...rtOpts,
+        depthBuffer: false,
+      });
+    } else {
+      this.blur4RT = null;
+      this.blurDeepRT = null;
+    }
+
+    const wfScale = this.lowPower ? 0.18 : 0.30;
+    const wfW = Math.max(64, Math.round(this.viewW * wfScale));
+    const wfH = Math.max(48, Math.round(this.viewH * wfScale));
     this.waterFieldRT = new THREE.WebGLRenderTarget(wfW, wfH, {
       ...rtOpts,
       depthBuffer: false,
     });
+    this.waterFieldDirty = true;
   }
 
   private disposeTargets(): void {
@@ -626,6 +655,8 @@ export class FrostedGlassRenderer {
     this.blur3RT?.dispose();
     this.blur4RT?.dispose();
     this.blurDeepRT?.dispose();
+    this.blur4RT = null;
+    this.blurDeepRT = null;
     this.waterFieldRT?.dispose();
   }
 
@@ -650,7 +681,7 @@ export class FrostedGlassRenderer {
         tBlurSoft: { value: this.blur1RT.texture },
         tBlurMed: { value: this.blur2RT.texture },
         tBlurHeavy: { value: this.blur3RT.texture },
-        tBlurUltra: { value: this.blurDeepRT.texture },
+        tBlurUltra: { value: (this.blurDeepRT ?? this.blur3RT).texture },
         tDepth: { value: this.depthTexture },
         tWaterField: { value: this.waterFieldRT.texture },
         uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
@@ -694,10 +725,9 @@ export class FrostedGlassRenderer {
     const h = Math.max(1, window.innerHeight);
     this.viewW = w;
     this.viewH = h;
-    this.lowPower =
-      w < 768 ||
-      (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4);
-    const dpr = Math.min(window.devicePixelRatio || 1, this.lowPower ? 1.2 : 1.6);
+    this.ultraCompact = w <= 300;
+    this.lowPower = this.detectLowPower(w);
+    const dpr = this.ultraCompact || this.lowPower ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.6);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.handController.updateViewport(w, h);
@@ -716,7 +746,7 @@ export class FrostedGlassRenderer {
     this.compositeMaterial.uniforms.tBlurSoft.value = this.blur1RT.texture;
     this.compositeMaterial.uniforms.tBlurMed.value = this.blur2RT.texture;
     this.compositeMaterial.uniforms.tBlurHeavy.value = this.blur3RT.texture;
-    this.compositeMaterial.uniforms.tBlurUltra.value = this.blurDeepRT.texture;
+    this.compositeMaterial.uniforms.tBlurUltra.value = (this.blurDeepRT ?? this.blur3RT).texture;
     this.compositeMaterial.uniforms.tDepth.value = this.depthTexture;
     this.compositeMaterial.uniforms.tWaterField.value = this.waterFieldRT.texture;
     this.compositeMaterial.uniforms.uWaterTexel.value.set(
@@ -857,8 +887,19 @@ export class FrostedGlassRenderer {
       this.rafId = requestAnimationFrame(tick);
       if (this.paused || !this.renderer) return;
 
+      const idleMobile =
+        this.lowPower &&
+        this.handController.isIdle() &&
+        this.activeWaterWaveCount === 0 &&
+        this.contacts.length === 0;
+      if (idleMobile) {
+        const minGap = this.ultraCompact ? 50 : 35;
+        if (now - this.lastRenderMs < minGap) return;
+      }
+
       const dt = Math.min((now - this.lastTime) * 0.001, 0.05);
       this.lastTime = now;
+      this.lastRenderMs = now;
       if (dt <= 0) return;
 
       this.elapsed += dt;
@@ -880,12 +921,15 @@ export class FrostedGlassRenderer {
       );
       this.updateWaterWaves(dt);
 
-      // 1. Render full-screen water ripple heightfield
-      this.renderer.setRenderTarget(this.waterFieldRT);
-      this.renderer.setClearColor(0x000000, 1.0);
-      this.renderer.clear(true, false, false);
-      if (this.enabled) {
-        this.renderer.render(this.waterScene, this.quadCamera);
+      // 1. Render full-screen water ripple heightfield only when ripples exist or clearing
+      if (this.activeWaterWaveCount > 0 || this.waterFieldDirty) {
+        this.renderer.setRenderTarget(this.waterFieldRT);
+        this.renderer.setClearColor(0x000000, 1.0);
+        this.renderer.clear(true, false, false);
+        if (this.enabled && this.activeWaterWaveCount > 0) {
+          this.renderer.render(this.waterScene, this.quadCamera);
+        }
+        this.waterFieldDirty = this.activeWaterWaveCount > 0;
       }
 
       // 2. Render 3D spectral hand + depth buffer
@@ -898,9 +942,11 @@ export class FrostedGlassRenderer {
 
       this.runBlurPass(this.sceneRT.texture, this.blur1RT, 1.5);
       this.runBlurPass(this.blur1RT.texture, this.blur2RT, 2.2);
-      this.runBlurPass(this.blur2RT.texture, this.blur3RT, 2.8);
-      this.runBlurPass(this.blur3RT.texture, this.blur4RT, 2.6);
-      this.runBlurPass(this.blur4RT.texture, this.blurDeepRT, 2.2);
+      this.runBlurPass(this.blur2RT.texture, this.blur3RT, this.lowPower ? 3.4 : 2.8);
+      if (!this.lowPower && this.blur4RT && this.blurDeepRT) {
+        this.runBlurPass(this.blur3RT.texture, this.blur4RT, 2.6);
+        this.runBlurPass(this.blur4RT.texture, this.blurDeepRT, 2.2);
+      }
 
       // 3. Final water-refracted frosted glass composite
       this.quadMesh.material = this.compositeMaterial;

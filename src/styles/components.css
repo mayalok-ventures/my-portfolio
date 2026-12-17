@@ -92,8 +92,8 @@
   right: 0;
   z-index: 900;
   background: rgba(5, 5, 7, 0.96);
-  backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
   border-bottom: 1px solid var(--rule);
 }
 
@@ -352,7 +352,7 @@
 .ed-masthead-back span,
 .ed-masthead-front span {
   font-family: var(--font-condensed);
-  font-size: clamp(5.2rem, 17vw, 15.5rem);
+  font-size: clamp(3.1rem, 18vw, 15.5rem);
   line-height: 0.82;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -443,7 +443,10 @@
   position: relative;
   z-index: 5;
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: stretch;
+  max-width: 100%;
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
 }
 
@@ -525,11 +528,12 @@
 
 .ed-cover-subhead {
   font-family: var(--font-display);
-  font-size: clamp(2.1rem, 3.6vw, 3.2rem);
+  font-size: clamp(1.6rem, 3.6vw, 3.2rem);
   font-weight: 600;
   line-height: 1.02;
   letter-spacing: -0.02em;
   margin-bottom: 10px;
+  overflow-wrap: break-word;
 }
 
 .ed-cover-subhead em {
@@ -734,8 +738,11 @@
   bottom: 0;
   padding: 10px 14px;
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   justify-content: space-between;
   background: rgba(5, 5, 7, 0.84);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border-top: 1px solid var(--rule);
   font-family: var(--font-mono);
@@ -994,6 +1001,8 @@
   padding-top: 14px;
   border-top: 1px solid var(--rule);
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   justify-content: space-between;
   align-items: center;
   font-family: var(--font-mono);
@@ -1025,7 +1034,6 @@
    ========================================================================== */
 .story-word {
   display: inline;
-  will-change: opacity;
 }
 
 .ed-elastic-interlude {
@@ -1079,7 +1087,7 @@
 .ed-elastic-fallback {
   font-family: var(--font-sans);
   font-weight: 900;
-  font-size: clamp(4.5rem, 15vw, 11.5rem);
+  font-size: clamp(2.6rem, 15vw, 11.5rem);
   line-height: 0.9;
   letter-spacing: -0.03em;
   color: rgba(242, 236, 225, 0.88);
@@ -1108,7 +1116,7 @@
   max-width: 60ch;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1141px) {
   .ed-work-lookbook[data-sticky-stack] {
     gap: 56px;
     padding-bottom: 24px;
@@ -1190,7 +1198,7 @@
 
 .ed-closing-display {
   font-family: var(--font-display);
-  font-size: clamp(2.8rem, 7vw, 6.2rem);
+  font-size: clamp(1.85rem, 7vw, 6.2rem);
   font-weight: 700;
   line-height: 0.94;
   letter-spacing: -0.03em;
@@ -1207,6 +1215,7 @@
   font-size: 1rem;
   color: #46423a;
   max-width: 48ch;
+  overflow-wrap: anywhere;
 }
 
 /* ==========================================================================
@@ -1225,14 +1234,15 @@
 .banner-solid {
   font-family: var(--font-display);
   font-style: italic;
-  font-size: clamp(2.6rem, 5.5vw, 5.2rem);
+  font-size: clamp(1.75rem, 5.2vw, 5.2rem);
   color: var(--accent);
   font-weight: 400;
 }
 
 .banner-outline {
   font-family: var(--font-condensed);
-  font-size: clamp(4.2rem, 11vw, 10.5rem);
+  font-size: clamp(2.35rem, 11.2vw, 10.5rem);
+  max-width: 100%;
   line-height: 0.85;
   letter-spacing: 0.03em;
   color: transparent;
@@ -1688,6 +1698,7 @@
   place-items: center;
   padding: 24px;
   background: rgba(5, 5, 7, 0.86);
+  -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
 
@@ -2309,16 +2320,70 @@
 }
 
 /* ==========================================================================
-   RESPONSIVE BREAKPOINTS (1024px Tablet / 768px & 390px Mobile)
+   RESPONSIVE BREAKPOINTS (All 41 Device Classes: 240px -> 1440px+)
    ========================================================================== */
-@media (max-width: 1024px) {
+
+/* Short Smart Displays & 13" Laptops (Nest Hub Max 1280x800, 1280x720) */
+@media (min-width: 1141px) and (max-width: 1360px) {
+  .ed-cover-right .stat-val {
+    font-size: clamp(1.32rem, 1.85vw, 1.95rem);
+  }
+
+  .sysmap-stage {
+    height: 410px;
+  }
+
+  .sys-node {
+    padding: 5px 8px;
+  }
+
+  .sys-node .nname {
+    font-size: 0.66rem;
+  }
+
+  .sys-node .nrole {
+    font-size: 0.52rem;
+  }
+}
+
+@media (min-width: 1141px) and (max-height: 840px) {
+  .ed-cover {
+    padding: 74px 0 36px;
+    min-height: min(100vh, 800px);
+  }
+
   .ed-cover-stage {
-    grid-template-columns: 1fr;
+    padding-top: clamp(22px, 3vw, 44px);
+    gap: 22px;
+  }
+
+  .ed-cover-photo {
+    max-width: 315px;
+  }
+
+  .ed-cover-left {
+    padding-top: 24px;
+  }
+}
+
+/* Tablets & Large Foldables (iPad Mini 768, Zenbook Fold 853, Surface Pro 912-960, iPad Pro 1032) */
+@media (max-width: 1140px) {
+  .ed-cover-stage {
+    grid-template-columns: minmax(0, 1.08fr) minmax(240px, 0.92fr);
     grid-template-areas:
-      'portrait'
-      'left'
-      'right';
-    padding-top: 44px;
+      'left portrait'
+      'right right';
+    align-items: center;
+    padding-top: clamp(44px, 7vw, 76px);
+    gap: 28px 24px;
+  }
+
+  .ed-cover-left {
+    padding-top: 16px;
+  }
+
+  .ed-cover-photo {
+    max-width: min(340px, 100%);
   }
 
   .ed-cover-right {
@@ -2326,6 +2391,10 @@
     border-top: 1px solid var(--rule);
     padding-left: 0;
     padding-top: 24px;
+  }
+
+  .ed-cover-right .ed-stats-rail {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .ed-manifesto-spread,
@@ -2371,12 +2440,43 @@
     border-top: 1px solid var(--rule);
   }
 
+  .ed-capability-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 8px;
+  }
+
+  .ed-capability-row .cap-stack {
+    grid-column: 1 / -1;
+  }
+
   .ed-stats-rail.horizontal {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .topnav-inner {
+    gap: 10px;
+  }
+
+  .phase-tab {
+    padding: 6px 10px;
+    font-size: 0.64rem;
+    letter-spacing: 0.09em;
+  }
+
+  .nav-cta {
+    padding: 0 12px;
+    font-size: 0.64rem;
+  }
+
+  .ed-cover-right .ed-stats-rail {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 768px) {
+/* Compact Tablets / Foldables & Mobile Dock (Galaxy Tab S4 712, Surface Duo 540, Phones <= 767px) */
+@media (max-width: 767px) {
   .phase-tabs,
   .nav-cta {
     display: none;
@@ -2390,9 +2490,10 @@
     z-index: 900;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     background: rgba(5, 5, 7, 0.94);
-    backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
     border-top: 1px solid var(--rule);
   }
 
@@ -2410,7 +2511,26 @@
   }
 
   .ed-cover {
-    padding: 78px 0 48px;
+    padding: 76px 0 44px;
+    min-height: auto;
+  }
+
+  .ed-cover-stage {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      'portrait'
+      'left'
+      'right';
+    padding-top: 32px;
+    gap: 22px;
+  }
+
+  .ed-cover-left {
+    padding-top: 8px;
+  }
+
+  .ed-cover-photo {
+    max-width: min(300px, 76vw);
   }
 
   .ed-top-strip {
@@ -2418,15 +2538,21 @@
     letter-spacing: 0.12em;
   }
 
+  .ed-stats-rail,
+  .ed-stats-rail.horizontal,
   .ed-broadsheet-strip,
+  .ed-edu-spread,
+  .ed-web-grid,
+  .ed-3d-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .ed-broadsheet-strip.three,
   .ed-chrono-row,
   .ed-skill-row,
   .ed-capability-row,
   .ed-edu-spread .ed-edu-row,
-  .ed-web-grid,
   .ed-ui-grid,
-  .ed-3d-grid,
   .ed-testimonial-grid {
     grid-template-columns: 1fr;
   }
@@ -2455,11 +2581,159 @@
   }
 
   .site-footer {
-    padding-bottom: 84px;
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
 
   .colophon-right {
     align-items: flex-start;
+  }
+}
+
+/* Responsive Architectural System Map (<= 720px: Surface Duo, Tab S4, All Phones) */
+@media (max-width: 720px) {
+  .sysmap-stage {
+    height: auto;
+    padding: 16px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .sysmap-stage svg {
+    display: none;
+  }
+
+  .sys-node {
+    position: static;
+    transform: none;
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 4px;
+  }
+
+  .sys-node.mother {
+    grid-column: 1 / -1;
+    border-left: 3px solid var(--accent);
+  }
+
+  .sys-node .nname,
+  .sys-node .nrole {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Short Mobile Screens (Moto G4 360x640, iPhone SE 375x667, Surface Duo 540x720) */
+@media (max-width: 767px) and (max-height: 700px) {
+  .ed-cover-photo {
+    max-height: 44svh;
+    width: auto;
+    max-width: min(260px, 70vw);
+  }
+}
+
+/* Standard & Large Phones (360px - 448px) */
+@media (max-width: 539px) {
+  .ed-broadsheet-strip,
+  .ed-edu-spread,
+  .ed-web-grid,
+  .ed-ui-grid,
+  .ed-3d-grid,
+  .ed-testimonial-grid,
+  .ed-chrono-row,
+  .ed-capability-row {
+    grid-template-columns: 1fr;
+  }
+
+  .ed-chrono-wrap {
+    padding-left: 22px;
+  }
+
+  .chrono-marker {
+    left: -21px;
+    top: 24px;
+  }
+
+  .ed-stats-rail,
+  .ed-stats-rail.horizontal {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .stat-val {
+    font-size: clamp(1.18rem, 4.8vw, 1.7rem);
+  }
+
+  .btn {
+    padding: 11px 18px;
+    font-size: 0.68rem;
+    max-width: 100%;
+  }
+
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal-card {
+    padding: 18px;
+    max-height: 92svh;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 420px) {
+  .mobile-dock .phase-tab {
+    flex-direction: column;
+    gap: 2px;
+    padding: 7px 4px;
+    font-size: 0.58rem;
+    letter-spacing: 0.06em;
+    min-height: 50px;
+  }
+
+  .cutout-solid {
+    font-size: 0.88rem;
+    padding: 4px 9px;
+  }
+
+  .cutout-red {
+    font-size: 0.56rem;
+    letter-spacing: 0.1em;
+    padding: 6px 9px;
+  }
+}
+
+/* Ultra-Narrow Viewports (Galaxy Z Fold 5 cover 344px, JioPhone 2 240px) */
+@media (max-width: 359px) {
+  .ed-stats-rail,
+  .ed-stats-rail.horizontal,
+  .sysmap-stage {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .hero-actions .btn {
+    width: 100%;
+    padding: 10px 12px;
+    font-size: 0.64rem;
+    letter-spacing: 0.08em;
+  }
+
+  .mobile-dock .phase-tab {
+    font-size: 0.52rem;
+    letter-spacing: 0.03em;
+    padding: 6px 2px;
+  }
+
+  .ed-top-strip,
+  .ed-closing-meta,
+  .sec-head-row {
+    gap: 8px 12px;
+    flex-wrap: wrap;
   }
 }
 

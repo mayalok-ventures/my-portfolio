@@ -11,6 +11,7 @@ gsap.registerPlugin(ScrollTrigger);
 export function initEditorialMotion(root: HTMLElement): () => void {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const finePointer = window.matchMedia('(pointer: fine)').matches;
+  const isCompactTouch = !finePointer || window.innerWidth < 768;
 
   const counters = root.querySelectorAll<HTMLElement>('[data-count-to]');
   const progressBar = document.getElementById('storyProgressBar');
@@ -119,6 +120,22 @@ export function initEditorialMotion(root: HTMLElement): () => void {
     }
 
     root.querySelectorAll<HTMLElement>('[data-story-words]').forEach((el) => {
+      if (isCompactTouch) {
+        gsap.fromTo(
+          el,
+          { y: 12, opacity: 0.3 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.55,
+            ease: 'power3.out',
+            clearProps: 'transform,opacity',
+            scrollTrigger: { trigger: el, start: 'top 94%', once: true },
+          }
+        );
+        return;
+      }
+
       const rawText = (el.textContent || '').replace(/\s+/g, ' ').trim();
       if (!rawText) return;
       if (!el.getAttribute('aria-label')) {
@@ -172,19 +189,21 @@ export function initEditorialMotion(root: HTMLElement): () => void {
       );
     });
 
-    root.querySelectorAll<HTMLElement>('[data-parallax-y]').forEach((el) => {
-      const dist = parseFloat(el.dataset.parallaxY || '-48');
-      gsap.to(el, {
-        y: dist,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: el.closest('section') || el,
-          start: 'top bottom',
-          end: 'bottom top',
-          scrub: 0.9,
-        },
+    if (finePointer && window.innerWidth >= 768) {
+      root.querySelectorAll<HTMLElement>('[data-parallax-y]').forEach((el) => {
+        const dist = parseFloat(el.dataset.parallaxY || '-48');
+        gsap.to(el, {
+          y: dist,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: el.closest('section') || el,
+            start: 'top bottom',
+            end: 'bottom top',
+            scrub: 0.9,
+          },
+        });
       });
-    });
+    }
 
     // -------------------------------------------------------------------------
     // 3. PHASE 01 (THE PERSON) — UNIQUE CHAPTER SIGNATURES
@@ -994,7 +1013,7 @@ export function initEditorialMotion(root: HTMLElement): () => void {
 
     // Desktop sticky layered CRM plate stack
     const mm = gsap.matchMedia();
-    mm.add('(min-width: 1024px) and (prefers-reduced-motion: no-preference)', () => {
+    mm.add('(min-width: 1141px) and (prefers-reduced-motion: no-preference)', () => {
       root.querySelectorAll<HTMLElement>('[data-sticky-stack]').forEach((stack) => {
         const plates = Array.from(stack.querySelectorAll<HTMLElement>('.ed-plate'));
         for (let i = 0; i < plates.length - 1; i++) {
@@ -1022,23 +1041,25 @@ export function initEditorialMotion(root: HTMLElement): () => void {
     });
 
     // Closing poster parallax handoff
-    const closingPoster = root.querySelector<HTMLElement>('.ed-closing-poster');
-    const closingInner = root.querySelector<HTMLElement>('.ed-closing-inner');
-    if (closingPoster && closingInner) {
-      gsap.fromTo(
-        closingInner,
-        { y: -32 },
-        {
-          y: 0,
-          ease: 'none',
-          scrollTrigger: {
-            trigger: closingPoster,
-            start: 'top bottom',
-            end: 'top 35%',
-            scrub: 0.7,
-          },
-        }
-      );
+    if (finePointer && window.innerWidth >= 768) {
+      const closingPoster = root.querySelector<HTMLElement>('.ed-closing-poster');
+      const closingInner = root.querySelector<HTMLElement>('.ed-closing-inner');
+      if (closingPoster && closingInner) {
+        gsap.fromTo(
+          closingInner,
+          { y: -32 },
+          {
+            y: 0,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: closingPoster,
+              start: 'top bottom',
+              end: 'top 35%',
+              scrub: 0.7,
+            },
+          }
+        );
+      }
     }
 
     // Count-up tabular numerals

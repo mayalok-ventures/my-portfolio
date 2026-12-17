@@ -98,7 +98,7 @@ export function renderPersonPhase(): string {
           <!-- Centerpiece Real Portrait with OGL RippleDistortion & VOGUE Focus Frame -->
           <div class="ed-portrait-col">
             <div class="ed-cover-photo">
-              <img src="${PERSON_DATA.heroImage}" alt="${PERSON_DATA.nameLines.join(' ')}" />
+              <img src="${PERSON_DATA.heroImage}" alt="${PERSON_DATA.nameLines.join(' ')}" fetchpriority="high" decoding="async" />
               <div class="ed-ripple-host" id="coverRippleHost"></div>
               <div class="focus-frame" aria-hidden="true">
                 <span class="focus-label">focus</span>

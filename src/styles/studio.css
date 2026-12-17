@@ -14,6 +14,7 @@
   padding: 5px;
   background: rgba(12, 12, 16, 0.84);
   border: 1px solid var(--rule-strong);
+  -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
 
@@ -602,12 +603,35 @@
 }
 
 /* ==========================================================================
-   MOBILE SINGLE-PAGE FLIPBOOK (<= 768px)
+   MOBILE SINGLE-PAGE FLIPBOOK & COMPACT VIEWPORTS (<= 767px)
    ========================================================================== */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
+  .studio-switch-bar {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .studio-switch-btn {
+    justify-content: center;
+    padding: 0 10px;
+    font-size: 0.68rem;
+    gap: 6px;
+  }
+
   .sketchbook-shell {
-    height: 430px;
+    height: clamp(320px, 56svh, 440px);
     border-width: 5px;
+  }
+
+  .sketch-page-inner {
+    padding: 14px;
+    gap: 8px;
+  }
+
+  .sketch-page-foot {
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   .sketchbook-base-left,
@@ -632,10 +656,43 @@
   }
 
   .sketch-face {
+    -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
   }
 
   .sketchbook-shell::before {
     display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .sketchbook-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .sketch-progress-meta {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .sketch-nav-btn {
+    justify-content: center;
+    padding: 0 12px;
+  }
+}
+
+@media (max-width: 359px) {
+  .studio-switch-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .sketchbook-shell {
+    height: clamp(250px, 64svh, 350px);
+  }
+
+  .model3d-canvas-wrap {
+    height: clamp(210px, 44svh, 340px);
   }
 }

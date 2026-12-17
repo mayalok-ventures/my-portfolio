@@ -46,7 +46,9 @@ function resolveRouteFromPath(pathname: string): AppRoute {
 const appRoot = document.getElementById('app')!;
 const stageCanvas = document.getElementById('glass-stage') as HTMLCanvasElement;
 
-const glassRenderer = new FrostedGlassRenderer(stageCanvas);
+let glassRenderer: FrostedGlassRenderer | null = null;
+let desiredHandEnabled = true;
+let desiredPhase: PhaseId = 'person';
 
 const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -108,10 +110,10 @@ window.addEventListener(
       wheelGestureActive = true;
       wheelGestureDir = dir;
       wheelGestureAccumPx = absPx;
-      glassRenderer.beginScrollGesture(dir, absPx);
+      glassRenderer?.beginScrollGesture(dir, absPx);
     } else {
       wheelGestureAccumPx += absPx;
-      glassRenderer.extendScrollGesture(dir, wheelGestureAccumPx);
+      glassRenderer?.extendScrollGesture(dir, wheelGestureAccumPx);
     }
 
     wheelPrevAbs = absPx;
@@ -126,13 +128,13 @@ window.addEventListener(
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (e.key === 'ArrowDown') {
-      glassRenderer.beginScrollGesture(1, 95);
+      glassRenderer?.beginScrollGesture(1, 95);
     } else if (e.key === 'ArrowUp') {
-      glassRenderer.beginScrollGesture(-1, 95);
+      glassRenderer?.beginScrollGesture(-1, 95);
     } else if (e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey)) {
-      glassRenderer.beginScrollGesture(1, 920);
+      glassRenderer?.beginScrollGesture(1, 920);
     } else if (e.key === 'PageUp' || (e.key === ' ' && e.shiftKey)) {
-      glassRenderer.beginScrollGesture(-1, 920);
+      glassRenderer?.beginScrollGesture(-1, 920);
     }
   },
   { passive: true }
@@ -149,7 +151,7 @@ window.addEventListener(
   'pointermove',
   (e: PointerEvent) => {
     if (e.pointerType === 'touch') return;
-    glassRenderer.setPointerClient(e.clientX, e.clientY);
+    glassRenderer?.setPointerClient(e.clientX, e.clientY);
   },
   { passive: true }
 );
@@ -165,7 +167,7 @@ window.addEventListener(
         'a, button, input, [role="button"], .glass-panel-interactive, .phil-btn, .entry-trigger, .amb-step-btn'
       )
     );
-    glassRenderer.triggerTap(e.clientX, e.clientY, isInteractive);
+    glassRenderer?.triggerTap(e.clientX, e.clientY, isInteractive);
   },
   { passive: true }
 );
@@ -177,7 +179,7 @@ window.addEventListener(
     const t = e.touches[0];
     if (!t) return;
     isTouchDown = true;
-    glassRenderer.setTouchStart(t.clientX, t.clientY);
+    glassRenderer?.setTouchStart(t.clientX, t.clientY);
   },
   { passive: true }
 );
@@ -187,7 +189,7 @@ window.addEventListener(
   (e: TouchEvent) => {
     const t = e.touches[0];
     if (!t) return;
-    glassRenderer.setTouchMove(t.clientX, t.clientY);
+    glassRenderer?.setTouchMove(t.clientX, t.clientY);
   },
   { passive: true }
 );
@@ -195,7 +197,7 @@ window.addEventListener(
 const releaseTouch = () => {
   if (!isTouchDown) return;
   isTouchDown = false;
-  glassRenderer.setTouchEnd();
+  glassRenderer?.setTouchEnd();
 };
 window.addEventListener('touchend', releaseTouch, { passive: true });
 window.addEventListener('touchcancel', releaseTouch, { passive: true });
@@ -281,12 +283,13 @@ function mountAdminConsole(pushHistory = false): void {
   }
 
   if (currentRouteKind !== 'admin') {
-    handEnabledBeforeAdmin = glassRenderer.isEnabled();
+    handEnabledBeforeAdmin = glassRenderer?.isEnabled() ?? desiredHandEnabled;
   }
   currentRouteKind = 'admin';
   currentPhase = null;
 
-  glassRenderer.setEnabled(false);
+  desiredHandEnabled = false;
+  glassRenderer?.setEnabled(false);
   stageCanvas.style.display = 'none';
 
   document.body.dataset.phase = 'unfiltered';
@@ -311,7 +314,8 @@ async function mountPhase(
 
   if (currentRouteKind === 'admin') {
     stageCanvas.style.display = '';
-    glassRenderer.setEnabled(handEnabledBeforeAdmin);
+    desiredHandEnabled = handEnabledBeforeAdmin;
+    glassRenderer?.setEnabled(handEnabledBeforeAdmin);
     syncRobotsMeta(false);
   }
   currentRouteKind = 'phase';
@@ -322,7 +326,8 @@ async function mountPhase(
 
   document.body.dataset.phase = phase;
   syncRouteHeadMeta(meta.path, meta.title, meta.description);
-  glassRenderer.setPhase(phase, meta.accentHex);
+  desiredPhase = phase;
+  glassRenderer?.setPhase(phase, meta.accentHex);
 
   if (!forceRemount && currentPhase === phase && appRoot.children.length > 0) {
     return;
@@ -368,8 +373,9 @@ async function mountPhase(
     footerNote = 'Private Archive · Strictly Gated';
   }
 
+  const handStateOn = glassRenderer?.isEnabled() ?? desiredHandEnabled;
   appRoot.innerHTML = `
-    ${renderShellHeader(phase, glassRenderer.isEnabled())}
+    ${renderShellHeader(phase, handStateOn)}
     <main class="phase-view switching" id="phaseView">
       ${mainHtml}
       ${renderFooter(footerNote, phase)}
@@ -384,8 +390,9 @@ async function mountPhase(
   // Bind shell interactions
   const toggleBtn = document.getElementById('handToggleBtn');
   toggleBtn?.addEventListener('click', () => {
-    const next = !glassRenderer.isEnabled();
-    glassRenderer.setEnabled(next);
+    const next = !(glassRenderer?.isEnabled() ?? desiredHandEnabled);
+    desiredHandEnabled = next;
+    glassRenderer?.setEnabled(next);
     toggleBtn.classList.toggle('off', !next);
     toggleBtn.setAttribute('aria-pressed', String(next));
     toggleBtn.title = next ? 'Behind Glass: On' : 'Behind Glass: Off';
@@ -450,7 +457,23 @@ function handleCurrentRoute(pushHistory = false): void {
 
 window.addEventListener('popstate', () => {
   handleCurrentRoute(false);
+
+// Defer heavy WebGL shader/canvas initialization until after initial DOM paint
+requestAnimationFrame(() => {
+  if (glassRenderer || currentRouteKind === 'admin') return;
+  glassRenderer = new FrostedGlassRenderer(stageCanvas);
+  glassRenderer.setPhase(desiredPhase, PHASES[desiredPhase].accentHex);
+  glassRenderer.setEnabled(desiredHandEnabled);
+});
   lenis.scrollTo(0, { immediate: true });
 });
 
 handleCurrentRoute(false);
+
+// Defer heavy WebGL shader/canvas initialization until after initial DOM paint
+requestAnimationFrame(() => {
+  if (glassRenderer || currentRouteKind === 'admin') return;
+  glassRenderer = new FrostedGlassRenderer(stageCanvas);
+  glassRenderer.setPhase(desiredPhase, PHASES[desiredPhase].accentHex);
+  glassRenderer.setEnabled(desiredHandEnabled);
+});

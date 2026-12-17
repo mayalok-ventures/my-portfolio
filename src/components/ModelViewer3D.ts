@@ -25,8 +25,8 @@ export function mountModelViewer3D(
   let disposed = false;
   let rafId = 0;
 
-  const width = Math.max(320, host.clientWidth || 760);
-  const height = Math.max(260, host.clientHeight || 480);
+  const width = Math.max(180, host.clientWidth || 760);
+  const height = Math.max(180, host.clientHeight || 360);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#09090d');
@@ -41,7 +41,9 @@ export function mountModelViewer3D(
     alpha: false,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(
+    Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.25 : 2)
+  );
   renderer.setSize(width, height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;

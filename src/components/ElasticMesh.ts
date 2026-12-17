@@ -410,7 +410,8 @@ const nearestLabels = (labels: Int32Array, width: number, height: number) => {
 const inflateField = (
   mask: Float32Array,
   width: number,
-  height: number
+  height: number,
+  lowPower = false
 ): Float32Array => {
   const levels: Array<{ width: number; height: number; mask: Float32Array }> = [
     { width, height, mask },
@@ -471,7 +472,8 @@ const inflateField = (
       }
     }
     const source = 4 ** level;
-    const iterations = level === levels.length - 1 ? 300 : 60;
+    const iterations =
+      level === levels.length - 1 ? (lowPower ? 120 : 300) : lowPower ? 28 : 60;
     for (let iteration = 0; iteration < iterations; iteration++) {
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
@@ -560,9 +562,15 @@ export function mountElasticMesh(
     dpr: options.dpr,
   };
 
-  if (reduce) {
+  if (reduce || window.innerWidth <= 320) {
     return () => {};
   }
+
+  const isMobile =
+    window.innerWidth < 768 || window.matchMedia('(pointer: coarse)').matches;
+  const maxField = isMobile ? 320 : MAX_FIELD;
+  const maxNodes = isMobile ? 1400 : MAX_NODES;
+  const dprCap = isMobile ? 1.0 : 2;
 
   const canvas = document.createElement('canvas');
   canvas.style.position = 'absolute';
@@ -731,6 +739,7 @@ export function mountElasticMesh(
   let last = 0;
   let visible = false;
   let alive = true;
+  let initialized = false;
   let resizeTimer = 0;
 
   const toRgb = (value: string): [number, number, number] => {
@@ -787,7 +796,7 @@ export function mountElasticMesh(
 
   const buildMesh = () => {
     const { width, height } = state;
-    const spacing = Math.max(7, Math.sqrt((width * height) / MAX_NODES));
+    const spacing = Math.max(7, Math.sqrt((width * height) / maxNodes));
     const cols = Math.ceil(width / spacing) + 1;
     const rows = Math.ceil(height / spacing) + 1;
     const count = cols * rows;
@@ -886,7 +895,7 @@ export function mountElasticMesh(
   const rasterize = async () => {
     const token = ++state.buildToken;
     const { width, height } = state;
-    const scale = Math.min(1, MAX_FIELD / Math.max(width, height));
+    const scale = Math.min(1, maxField / Math.max(width, height));
     const fw = Math.max(8, Math.round(width * scale));
     const fh = Math.max(8, Math.round(height * scale));
     const canvas2d = document.createElement('canvas');
@@ -1043,7 +1052,7 @@ export function mountElasticMesh(
       parts.length <= 64
         ? nearestLabels(labels, fw, fh)
         : new Float32Array(count);
-    const solution = blurField(inflateField(binary, fw, fh), fw, fh, 2);
+    const solution = blurField(inflateField(binary, fw, fh, isMobile), fw, fh, 2);
     const edges = blurField(signed, fw, fh, 2);
     const shadowMask = blurField(
       binary,
@@ -1331,7 +1340,7 @@ export function mountElasticMesh(
   const applyResize = () => {
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
-    const ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
+    const ratio = Math.min(s.dpr || window.devicePixelRatio || 1, dprCap);
     canvas.width = Math.max(1, Math.round(width * ratio));
     canvas.height = Math.max(1, Math.round(height * ratio));
     if (width !== state.width || height !== state.height) {
@@ -1497,6 +1506,7 @@ export function mountElasticMesh(
   };
 
   const resize = () => {
+    if (!initialized) return;
     resizePending = true;
     wake();
   };
@@ -1556,13 +1566,21 @@ export function mountElasticMesh(
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(container);
 
-  const intersection = new IntersectionObserver((entries) => {
-    visible = entries.some((entry) => entry.isIntersecting);
-    if (visible) {
-      last = 0;
-      wake();
-    }
-  });
+  const intersection = new IntersectionObserver(
+    (entries) => {
+      visible = entries.some((entry) => entry.isIntersecting);
+      if (visible) {
+        last = 0;
+        if (!initialized) {
+          initialized = true;
+          applyResize();
+        } else {
+          wake();
+        }
+      }
+    },
+    { rootMargin: '260px 0px' }
+  );
   intersection.observe(container);
 
   container.addEventListener('pointerdown', onPointerDown);
@@ -1571,7 +1589,6 @@ export function mountElasticMesh(
   window.addEventListener('pointercancel', onPointerUp);
   container.addEventListener('pointerleave', onPointerLeave);
   document.addEventListener('visibilitychange', onVisibility);
-  applyResize();
 
   return () => {
     alive = false;

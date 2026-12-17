@@ -54,7 +54,7 @@ function renderPlateFace(
           <span class="sketch-plate-cat">${esc(item.categoryLabel)}</span>
         </div>
         <div class="sketch-artwork-frame">
-          <img src="${esc(item.image)}" alt="${esc(item.title)}" draggable="false" loading="eager" decoding="async" />
+          <img src="${esc(item.image)}" alt="${esc(item.title)}" draggable="false" loading="${plateIndex < 2 ? 'eager' : 'lazy'}" decoding="async" />
           <button
             type="button"
             class="sketch-zoom-btn"
