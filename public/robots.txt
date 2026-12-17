@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /kps-vault-cmd-9x7q
+
+Sitemap: https://kunalpratapsingh.com/sitemap.xml

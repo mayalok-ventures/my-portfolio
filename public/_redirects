@@ -1,0 +1,15 @@
+# Canonical host + legacy route aliases + SPA clean routing for Cloudflare Pages
+https://www.kunalpratapsingh.com/* https://kunalpratapsingh.com/:splat 301
+
+/homepage / 301
+/homepage.html / 301
+/person / 301
+/the-person / 301
+/architect /business 301
+/the-architect /business 301
+/business.html /business 301
+/unfiltered /vision 301
+/the-unfiltered /vision 301
+/vision.html /vision 301
+
+/* /index.html 200

@@ -1,0 +1,685 @@
+/* ==========================================================================
+   MUSEUM-GRADE SMOKED OPTICAL GLASSMORPHISM & HIGH-CONTRAST EDITORIAL LAYER
+   Pure translucent frosted glass panes over full-screen obsidian water & 3D hand
+   ========================================================================== */
+
+:root {
+  --fg: #f7f3eb;
+  --fg-muted: #dbd4c8;
+  --fg-subtle: #b2aaa0;
+  --glass-pane: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.068) 0%,
+    rgba(11, 13, 18, 0.56) 36%,
+    rgba(7, 9, 13, 0.68) 100%
+  );
+  --glass-pane-hover: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.11) 0%,
+    rgba(16, 19, 27, 0.64) 38%,
+    rgba(10, 12, 18, 0.76) 100%
+  );
+  --glass-pane-modal: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(10, 12, 18, 0.84) 34%,
+    rgba(7, 9, 14, 0.92) 100%
+  );
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-border-strong: rgba(255, 255, 255, 0.24);
+  --glass-shadow:
+    0 20px 44px -24px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+  --glass-shadow-hover:
+    0 26px 54px -22px rgba(0, 0, 0, 0.88),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.4);
+}
+
+/* Preserve full-screen obsidian water & ghostly 3D hand behind every phase */
+body,
+#app,
+.phase-view,
+.ed-cover,
+.sec {
+  background-color: transparent !important;
+}
+
+/* Subtle optical contrast scrim so pale spectral hand passing behind copy never hurts legibility */
+.display-title,
+.ed-cover-subhead,
+.body-copy,
+.plate-name,
+.web-card-title,
+.skill-name,
+.edu-degree,
+.chrono-title,
+.stat-val {
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.45);
+}
+
+/* ==========================================================================
+   PURE FROSTED-GLASS NAVIGATION BAR & MOBILE DOCK
+   ========================================================================== */
+.topnav {
+  background: linear-gradient(180deg, rgba(10, 11, 16, 0.74), rgba(7, 8, 12, 0.62)) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(155%);
+  backdrop-filter: blur(22px) saturate(155%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 12px 32px -18px rgba(0, 0, 0, 0.78),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.topnav-inner {
+  min-height: 62px;
+  gap: 16px;
+}
+
+.nav-brand {
+  gap: 10px;
+}
+
+.phase-tabs {
+  padding: 4px;
+  gap: 4px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.phase-tab {
+  position: relative;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-size: 0.68rem;
+  letter-spacing: 0.11em;
+  color: var(--fg-muted);
+  transition:
+    color 0.2s var(--ease-out),
+    background 0.22s var(--ease-out),
+    border-color 0.22s var(--ease-out),
+    box-shadow 0.22s var(--ease-out);
+}
+
+.phase-tab::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 2px;
+  height: 1.5px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.24s var(--ease-out);
+}
+
+.phase-tab:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.phase-tab.active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+.phase-tab.active::after {
+  transform: scaleX(1);
+}
+
+.glass-toggle#handToggleBtn {
+  position: relative;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.glass-toggle#handToggleBtn .ico {
+  width: 17px;
+  height: 17px;
+  color: var(--fg);
+}
+
+.glass-toggle#handToggleBtn .toggle-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+}
+
+.glass-toggle#handToggleBtn.off .ico {
+  color: var(--fg-subtle);
+}
+
+.glass-toggle#handToggleBtn.off .toggle-dot {
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: none;
+}
+
+.nav-cta {
+  border-radius: 6px;
+  min-height: 44px;
+  padding: 0 18px;
+}
+
+.mobile-dock {
+  background: linear-gradient(180deg, rgba(11, 13, 19, 0.72), rgba(7, 8, 12, 0.84)) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 -12px 28px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* ==========================================================================
+   TRANSLUCENT OPTICAL GLASS ICON CHIPS & ARCHITECTURAL PANES
+   ========================================================================== */
+.glass-icon-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--accent);
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition:
+    background 0.24s var(--ease-out),
+    border-color 0.24s var(--ease-out),
+    transform 0.24s var(--ease-out);
+}
+
+.glass-icon-badge .ico {
+  width: 18px;
+  height: 18px;
+}
+
+.glass-icon-card:hover .glass-icon-badge {
+  background: rgba(var(--accent-rgb), 0.16);
+  border-color: rgba(var(--accent-rgb), 0.48);
+}
+
+.glass-stat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.glass-stat-head .stat-idx {
+  margin-bottom: 0;
+}
+
+/* Hero Highlight Glass Panes */
+.ed-stats-rail {
+  gap: 14px;
+  border-top: none;
+}
+
+.ed-stats-rail.horizontal {
+  gap: 14px;
+  margin-top: 28px;
+}
+
+.ed-ledger-stat.glass-icon-card {
+  position: relative;
+  overflow: hidden;
+  padding: 16px;
+  border-radius: 6px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-pane);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  backdrop-filter: blur(20px) saturate(145%);
+  box-shadow: var(--glass-shadow);
+  transition:
+    transform 0.28s var(--ease-out),
+    border-color 0.26s var(--ease-out),
+    background 0.26s var(--ease-out),
+    box-shadow 0.28s var(--ease-out);
+}
+
+.ed-ledger-stat.glass-icon-card:hover {
+  background: var(--glass-pane-hover);
+  border-color: rgba(var(--accent-rgb), 0.52);
+  box-shadow: var(--glass-shadow-hover);
+  transform: translateY(-2px);
+}
+
+/* 4-Column Roles Grid (Phase 01) */
+.ed-broadsheet-strip {
+  gap: 16px;
+  border-top: none;
+  border-bottom: none;
+  margin-top: 56px;
+}
+
+.ed-broadsheet-col.glass-icon-card {
+  position: relative;
+  overflow: hidden;
+  padding: 24px 22px;
+  border-radius: 6px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-pane);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  backdrop-filter: blur(20px) saturate(145%);
+  box-shadow: var(--glass-shadow);
+  transition:
+    transform 0.28s var(--ease-out),
+    border-color 0.26s var(--ease-out),
+    background 0.26s var(--ease-out),
+    box-shadow 0.28s var(--ease-out);
+}
+
+.ed-broadsheet-col.glass-icon-card:last-child {
+  border-right: 1px solid var(--glass-border);
+}
+
+.ed-broadsheet-col.glass-icon-card:hover {
+  background: var(--glass-pane-hover);
+  border-color: rgba(var(--accent-rgb), 0.52);
+  box-shadow: var(--glass-shadow-hover);
+  transform: translateY(-3px);
+}
+
+/* Education 2x2 Pure Glass Cards (Phase 01) */
+.ed-edu-ledger.ed-edu-spread {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  border-top: none;
+}
+
+.ed-edu-spread .ed-edu-row.glass-icon-card {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  padding: 20px;
+  border-radius: 6px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-pane);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  backdrop-filter: blur(20px) saturate(145%);
+  box-shadow: var(--glass-shadow);
+  transition:
+    transform 0.26s var(--ease-out),
+    border-color 0.24s var(--ease-out),
+    background 0.24s var(--ease-out),
+    box-shadow 0.26s var(--ease-out);
+}
+
+.ed-edu-spread .ed-edu-row.glass-icon-card:hover {
+  background: var(--glass-pane-hover);
+  border-color: rgba(var(--accent-rgb), 0.5);
+  box-shadow: var(--glass-shadow-hover);
+  transform: translateY(-2px);
+}
+
+.ed-edu-spread .edu-period {
+  display: inline-block;
+  margin-bottom: 4px;
+}
+
+/* Capabilities Pure Glass Ledger Rows (Phase 01) */
+.ed-skills-ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: none;
+}
+
+.ed-capability-row.glass-icon-card {
+  position: relative;
+  overflow: hidden;
+  grid-template-columns: 88px 235px minmax(0, 1fr) auto;
+  padding: 18px 22px;
+  border-radius: 6px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-pane);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  backdrop-filter: blur(20px) saturate(145%);
+  box-shadow: var(--glass-shadow);
+  transition:
+    transform 0.26s var(--ease-out),
+    border-color 0.24s var(--ease-out),
+    background 0.24s var(--ease-out),
+    box-shadow 0.26s var(--ease-out);
+}
+
+.ed-capability-row.glass-icon-card:hover {
+  background: var(--glass-pane-hover);
+  border-color: rgba(var(--accent-rgb), 0.5);
+  box-shadow: var(--glass-shadow-hover);
+  transform: translateY(-2px);
+}
+
+.cap-badge-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Editorial Optical Glass Surfaces across Phase 01, 02 & 03 */
+.ed-approach-sheet,
+.ed-cap-tier,
+.ed-elastic-stage,
+.ed-arch-drafting,
+.ed-plate,
+.ed-web-card,
+.ed-3d-item,
+.ed-writing-feature,
+.ed-testimonial-col,
+.ed-chrono-row,
+.ed-obsidian-window,
+.ed-ambition-spread,
+.darkroom-stage,
+.branch-col,
+.contra-stage,
+.ed-entry-row,
+.vault-consent-dossier,
+.vault-identity-dossier,
+.vault-unlock-dossier,
+.vault-pending-dossier,
+.ed-tool-marquee-wrap,
+.studio-switch-bar,
+.ed-cover-photo {
+  background: var(--glass-pane);
+  border-color: var(--glass-border);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  backdrop-filter: blur(20px) saturate(145%);
+  box-shadow: var(--glass-shadow);
+}
+
+.ed-approach-sheet,
+.ed-elastic-stage,
+.ed-arch-drafting,
+.ed-plate,
+.ed-web-card,
+.ed-3d-item,
+.ed-writing-feature,
+.ed-testimonial-col,
+.ed-chrono-row,
+.ed-obsidian-window,
+.ed-ambition-spread,
+.branch-col,
+.ed-entry-row,
+.ed-tool-marquee-wrap,
+.studio-switch-bar,
+.ed-cover-photo {
+  border-radius: 6px;
+}
+
+.ed-arch-drafting,
+.ed-writing-feature,
+.ed-testimonial-col,
+.ed-obsidian-window,
+.ed-ambition-spread,
+.branch-col,
+.ed-entry-row {
+  border: 1px solid var(--glass-border);
+}
+
+.ed-writing-feature {
+  padding: clamp(26px, 3.6vw, 44px);
+}
+
+.ed-plate {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(18px, 2.5vw, 30px);
+  border: 1px solid var(--glass-border);
+}
+
+.ed-chrono-row {
+  padding: clamp(18px, 2.5vw, 26px);
+  border: 1px solid var(--glass-border);
+}
+
+.ed-web-card,
+.ed-3d-item {
+  position: relative;
+  overflow: hidden;
+  padding: 20px;
+  border: 1px solid var(--glass-border);
+  transition:
+    transform 0.3s var(--ease-out),
+    border-color 0.26s var(--ease-out),
+    box-shadow 0.3s var(--ease-out),
+    background 0.26s var(--ease-out);
+}
+
+.ed-web-card:hover,
+.ed-3d-item:hover {
+  background: var(--glass-pane-hover);
+  border-color: rgba(var(--accent-rgb), 0.54);
+  box-shadow:
+    var(--glass-shadow-hover),
+    0 0 0 1px rgba(var(--accent-rgb), 0.22);
+}
+
+.web-card-media,
+.ed-3d-item .study3d-media,
+.plate-media {
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.plate-live-link {
+  padding: 9px 15px;
+  border-radius: 4px;
+  align-self: flex-start;
+  min-height: 40px;
+}
+
+/* Specular Optical Light Sweep Across Glass Panes on Hover */
+.ed-web-card::before,
+.ed-3d-item::before,
+.ed-broadsheet-col.glass-icon-card::before,
+.ed-ledger-stat.glass-icon-card::before,
+.ed-plate::before {
+  content: '';
+  position: absolute;
+  inset: -40% auto -40% -35%;
+  width: 46%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.085) 50%,
+    transparent 100%
+  );
+  transform: translateX(-130%) skewX(-18deg);
+  pointer-events: none;
+  transition: transform 0.68s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 2;
+}
+
+.ed-web-card:hover::before,
+.ed-3d-item:hover::before,
+.ed-broadsheet-col.glass-icon-card:hover::before,
+.ed-ledger-stat.glass-icon-card:hover::before,
+.ed-plate:hover::before {
+  transform: translateX(340%) skewX(-18deg);
+}
+
+/* Translucent Glass Controls, Chips, Tiles & Buttons */
+.glass-toggle,
+.nav-cta,
+.btn-editorial,
+.filter-pill,
+.tool-logo-tile,
+.studio-switch-btn,
+.amb-step-btn,
+.phil-btn,
+.topic-chip,
+.sketch-nav-btn,
+.plate-live-link {
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition:
+    transform 0.18s var(--ease-out),
+    box-shadow 0.24s var(--ease-out),
+    border-color 0.24s var(--ease-out),
+    background 0.24s var(--ease-out),
+    color 0.24s var(--ease-out);
+}
+
+.tool-logo-tile {
+  border-radius: 6px;
+}
+
+.glass-toggle:hover,
+.nav-cta:hover,
+.btn-editorial:hover,
+.filter-pill:hover,
+.amb-step-btn:hover,
+.phil-btn:hover,
+.sketch-nav-btn:hover:not(:disabled),
+.plate-live-link:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(var(--accent-rgb), 0.56);
+  box-shadow:
+    0 12px 24px -14px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.glass-toggle:active,
+.nav-cta:active,
+.btn-editorial:active,
+.filter-pill:active,
+.studio-switch-btn:active,
+.amb-step-btn:active,
+.phil-btn:active,
+.sketch-nav-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.filter-pill.on,
+.studio-switch-btn.active,
+.amb-step-btn.on,
+.phil-btn.active {
+  background: rgba(var(--accent-rgb), 0.2);
+  border-color: var(--accent);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+/* Editorial Warm-Paper Finale with Optical Edge */
+.ed-closing-poster {
+  background: rgba(242, 236, 225, 0.93);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  box-shadow:
+    0 -18px 46px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+/* Frosted Glass Footer */
+.site-footer {
+  background: rgba(7, 8, 12, 0.74);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-top: 1px solid var(--glass-border);
+}
+
+/* Frosted Optical Modals */
+.modal-card {
+  background: var(--glass-pane-modal);
+  border-radius: 8px;
+  border: 1px solid var(--glass-border-strong);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  backdrop-filter: blur(26px) saturate(150%);
+  box-shadow:
+    0 32px 72px rgba(0, 0, 0, 0.88),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* ==========================================================================
+   ACCESSIBILITY: REDUCED TRANSPARENCY & REDUCED MOTION FALLBACKS
+   ========================================================================== */
+@media (prefers-reduced-transparency: reduce) {
+  .topnav,
+  .mobile-dock,
+  .ed-ledger-stat.glass-icon-card,
+  .ed-broadsheet-col.glass-icon-card,
+  .ed-edu-spread .ed-edu-row.glass-icon-card,
+  .ed-capability-row.glass-icon-card,
+  .ed-web-card,
+  .ed-3d-item,
+  .ed-plate,
+  .ed-writing-feature,
+  .ed-testimonial-col,
+  .ed-chrono-row,
+  .modal-card {
+    background: #0d0f15 !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ed-web-card::before,
+  .ed-3d-item::before,
+  .ed-broadsheet-col.glass-icon-card::before,
+  .ed-ledger-stat.glass-icon-card::before,
+  .ed-plate::before {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   RESPONSIVE ADJUSTMENTS FOR OPTICAL GLASS CARDS
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .ed-broadsheet-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ed-stats-rail.horizontal {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .ed-broadsheet-strip,
+  .ed-edu-ledger.ed-edu-spread,
+  .ed-capability-row.glass-icon-card {
+    grid-template-columns: 1fr;
+  }
+
+  .ed-broadsheet-col.glass-icon-card {
+    padding: 20px;
+  }
+
+  .ed-stats-rail.horizontal {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

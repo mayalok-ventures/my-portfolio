@@ -1,0 +1,8 @@
+name = "kunal-portfolio"
+compatibility_date = "2025-09-01"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "portfolio-data"
+database_id = "7643b81c-3c6c-41d7-83c9-8453280e854b"
