@@ -1,4 +1,4 @@
-name: Deploy Portfolio to Cloudflare Pages
+name: Verify Build & Type-Check
 
 on:
   push:
@@ -7,10 +7,12 @@ on:
       - master
   workflow_dispatch:
 
+# Production deployments are handled automatically by Cloudflare Pages'
+# native GitHub integration (avoiding duplicate wrangler deploys / missing secrets).
 jobs:
-  deploy:
+  verify:
     runs-on: ubuntu-latest
-    name: Build & Deploy to Cloudflare Pages
+    name: Type-Check & Vite Production Build
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -24,12 +26,5 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Build Production Bundle
+      - name: Type-Check & Build Production Bundle
         run: npm run build
-
-      - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=kunal-portfolio
